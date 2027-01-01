@@ -1,0 +1,60 @@
+name: Proofline CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: file:.ci.db
+      DATABASE_AUTH_TOKEN: ''
+      SESSION_SECRET: ci-test-session-secret-0123456789abcdef0123456789
+      APP_BASE_URL: http://127.0.0.1:4173
+      OWNER_NAME: CI Owner
+      OWNER_EMAIL: ci.owner@example.test
+      ALLOW_LOCAL_LOGIN: 'true'
+      OWNER_PASSCODE: ci-test-passcode-12345
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.5
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run database migrations
+        run: pnpm run db:migrate
+
+      - name: Check Oxfmt formatting and ESLint
+        run: pnpm run lint
+
+      - name: Run SvelteKit sync and TypeScript check
+        run: pnpm run check
+
+      - name: Run Vitest unit and integration suites
+        run: pnpm run test:unit -- --run
+
+      - name: Verify production build (adapter-vercel)
+        run: pnpm run build
+
+      - name: Install Chromium for Playwright
+        run: pnpm exec playwright install chromium --with-deps
+
+      - name: Run Playwright E2E and Axe WCAG checks
+        run: pnpm run test:e2e

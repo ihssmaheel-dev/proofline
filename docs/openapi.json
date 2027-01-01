@@ -1,0 +1,2142 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "Proofline API",
+		"version": "1.0.0",
+		"description": "Private, owner-scoped Proofline REST API generated directly from Zod runtime contracts. Requires owner session or scoped integration bearer token."
+	},
+	"servers": [
+		{
+			"url": "https://your-proofline.example.invalid/api/v1"
+		}
+	],
+	"components": {
+		"securitySchemes": {
+			"BearerAuth": {
+				"type": "http",
+				"scheme": "bearer",
+				"description": "Scoped Proofline integration credential (cs_live_...) or OAuth token."
+			}
+		}
+	},
+	"security": [
+		{
+			"BearerAuth": []
+		}
+	],
+	"paths": {
+		"/health": {
+			"get": {
+				"summary": "Minimal liveness probe",
+				"security": [],
+				"responses": {
+					"200": {
+						"description": "Service is healthy"
+					}
+				}
+			}
+		},
+		"/me": {
+			"get": {
+				"summary": "Current authenticated actor and granted scopes",
+				"responses": {
+					"200": {
+						"description": "Actor identity and scopes"
+					}
+				}
+			}
+		},
+		"/overview": {
+			"get": {
+				"summary": "Computed Today overview metrics, daily plan, and shortlist",
+				"responses": {
+					"200": {
+						"description": "Overview payload with asOf timestamp"
+					}
+				}
+			}
+		},
+		"/search": {
+			"get": {
+				"summary": "Unified workspace search across jobs, applications, contacts, and companies",
+				"responses": {
+					"200": {
+						"description": "Search matches grouped by entity type"
+					}
+				}
+			}
+		},
+		"/export": {
+			"get": {
+				"summary": "Download full workspace JSON snapshot or formula-safe entity CSV",
+				"responses": {
+					"200": {
+						"description": "JSON snapshot or CSV export attachment"
+					}
+				}
+			}
+		},
+		"/jobs": {
+			"get": {
+				"summary": "List filtered and paginated opportunities",
+				"responses": {
+					"200": {
+						"description": "Paginated opportunities list"
+					}
+				}
+			},
+			"post": {
+				"summary": "Create a single opportunity record with evidence-backed scoring",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"companyName": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 160
+									},
+									"title": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 200
+									},
+									"country": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 64
+									},
+									"city": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 120
+									},
+									"workMode": {
+										"default": "unknown",
+										"type": "string",
+										"enum": ["remote", "hybrid", "onsite", "unknown"]
+									},
+									"employmentType": {
+										"default": "full_time",
+										"type": "string",
+										"maxLength": 40
+									},
+									"experienceMinYears": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 30
+									},
+									"experienceMaxYears": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 40
+									},
+									"experienceText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 240
+									},
+									"salaryMin": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"salaryMax": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"salaryCurrency": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 10
+									},
+									"salaryPeriod": {
+										"nullable": true,
+										"type": "string",
+										"enum": ["year", "month", "hour"]
+									},
+									"salaryText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 240
+									},
+									"officialUrl": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2048
+									},
+									"externalRequisitionId": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 160
+									},
+									"sourceName": {
+										"default": "manual",
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 80
+									},
+									"sourceStatus": {
+										"default": "active",
+										"type": "string",
+										"enum": ["active", "closed", "expired", "unknown"]
+									},
+									"opportunityStage": {
+										"type": "string",
+										"enum": ["ready", "verify_first", "saved", "applied", "archived"]
+									},
+									"postedAt": {
+										"nullable": true,
+										"type": "string"
+									},
+									"freshnessText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 120
+									},
+									"checkedAt": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 64
+									},
+									"closingAt": {
+										"nullable": true,
+										"type": "string"
+									},
+									"visaCategory": {
+										"default": "unknown",
+										"type": "string",
+										"enum": [
+											"explicit_role_sponsor",
+											"employer_possible",
+											"relocation_only",
+											"unknown",
+											"not_offered",
+											"not_needed"
+										]
+									},
+									"visaEvidence": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1000
+									},
+									"visaVerifiedAt": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 64
+									},
+									"technicalFitText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1000
+									},
+									"whyItFits": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1500
+									},
+									"gapsToConfirm": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1500
+									},
+									"bestEvidenceText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1500
+									},
+									"priorityTier": {
+										"default": "medium",
+										"type": "string",
+										"enum": ["high", "medium", "low"]
+									},
+									"verificationTier": {
+										"default": "unverified",
+										"type": "string",
+										"enum": ["verified_official", "verified_secondary", "unverified"]
+									},
+									"manualNotes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 4000
+									},
+									"legacyId": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 80
+									}
+								},
+								"required": [
+									"companyName",
+									"title",
+									"country",
+									"workMode",
+									"employmentType",
+									"sourceName",
+									"sourceStatus",
+									"visaCategory",
+									"priorityTier",
+									"verificationTier"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Opportunity created"
+					},
+					"409": {
+						"description": "Duplicate canonical URL"
+					},
+					"422": {
+						"description": "Validation error"
+					}
+				}
+			}
+		},
+		"/jobs/{id}": {
+			"get": {
+				"summary": "Get full opportunity detail, score breakdown, sources, and audit history",
+				"responses": {
+					"200": {
+						"description": "Opportunity detail"
+					},
+					"404": {
+						"description": "Not found"
+					}
+				}
+			},
+			"patch": {
+				"summary": "Update opportunity fields with optimistic concurrency expectedVersion",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"title": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 200
+									},
+									"country": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 64
+									},
+									"city": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 120
+									},
+									"workMode": {
+										"default": "unknown",
+										"type": "string",
+										"enum": ["remote", "hybrid", "onsite", "unknown"]
+									},
+									"employmentType": {
+										"default": "full_time",
+										"type": "string",
+										"maxLength": 40
+									},
+									"experienceMinYears": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 30
+									},
+									"experienceMaxYears": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 40
+									},
+									"experienceText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 240
+									},
+									"salaryMin": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"salaryMax": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"salaryCurrency": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 10
+									},
+									"salaryPeriod": {
+										"nullable": true,
+										"type": "string",
+										"enum": ["year", "month", "hour"]
+									},
+									"salaryText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 240
+									},
+									"officialUrl": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2048
+									},
+									"externalRequisitionId": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 160
+									},
+									"sourceName": {
+										"default": "manual",
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 80
+									},
+									"sourceStatus": {
+										"default": "active",
+										"type": "string",
+										"enum": ["active", "closed", "expired", "unknown"]
+									},
+									"opportunityStage": {
+										"type": "string",
+										"enum": ["ready", "verify_first", "saved", "applied", "archived"]
+									},
+									"postedAt": {
+										"nullable": true,
+										"type": "string"
+									},
+									"freshnessText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 120
+									},
+									"checkedAt": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 64
+									},
+									"closingAt": {
+										"nullable": true,
+										"type": "string"
+									},
+									"visaCategory": {
+										"default": "unknown",
+										"type": "string",
+										"enum": [
+											"explicit_role_sponsor",
+											"employer_possible",
+											"relocation_only",
+											"unknown",
+											"not_offered",
+											"not_needed"
+										]
+									},
+									"visaEvidence": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1000
+									},
+									"visaVerifiedAt": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 64
+									},
+									"technicalFitText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1000
+									},
+									"whyItFits": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1500
+									},
+									"gapsToConfirm": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1500
+									},
+									"bestEvidenceText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1500
+									},
+									"priorityTier": {
+										"default": "medium",
+										"type": "string",
+										"enum": ["high", "medium", "low"]
+									},
+									"verificationTier": {
+										"default": "unverified",
+										"type": "string",
+										"enum": ["verified_official", "verified_secondary", "unverified"]
+									},
+									"manualNotes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 4000
+									},
+									"legacyId": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 80
+									},
+									"expectedVersion": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									},
+									"archiveReason": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 500
+									}
+								},
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Updated"
+					},
+					"409": {
+						"description": "Version conflict"
+					}
+				}
+			}
+		},
+		"/jobs/upsert-batch/preview": {
+			"post": {
+				"summary": "Dry-run preview for batch job upserts with duplicate detection",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"items": {
+										"minItems": 1,
+										"maxItems": 50,
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"externalId": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 160
+												},
+												"legacyId": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 80
+												},
+												"company": {
+													"type": "string",
+													"minLength": 1,
+													"maxLength": 160
+												},
+												"role": {
+													"type": "string",
+													"minLength": 2,
+													"maxLength": 200
+												},
+												"country": {
+													"type": "string",
+													"minLength": 2,
+													"maxLength": 64
+												},
+												"location": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 160
+												},
+												"workMode": {
+													"type": "string",
+													"enum": ["remote", "hybrid", "onsite", "unknown"]
+												},
+												"sourceUrl": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 2048
+												},
+												"sourceProvider": {
+													"default": "tris_research",
+													"type": "string",
+													"maxLength": 80
+												},
+												"postedAt": {
+													"nullable": true,
+													"type": "string"
+												},
+												"freshnessText": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 120
+												},
+												"verification": {
+													"type": "object",
+													"properties": {
+														"state": {
+															"default": "unverified",
+															"type": "string",
+															"enum": ["verified_official", "verified_secondary", "unverified"]
+														},
+														"checkedAt": {
+															"nullable": true,
+															"type": "string",
+															"maxLength": 64
+														},
+														"limitation": {
+															"nullable": true,
+															"type": "string",
+															"maxLength": 500
+														}
+													},
+													"required": ["state"],
+													"additionalProperties": false
+												},
+												"visa": {
+													"type": "object",
+													"properties": {
+														"status": {
+															"default": "unknown",
+															"type": "string",
+															"enum": [
+																"explicit_role_sponsor",
+																"employer_possible",
+																"relocation_only",
+																"unknown",
+																"not_offered",
+																"not_needed"
+															]
+														},
+														"evidence": {
+															"nullable": true,
+															"type": "string",
+															"maxLength": 1000
+														}
+													},
+													"required": ["status"],
+													"additionalProperties": false
+												},
+												"experienceMinYears": {
+													"nullable": true,
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 30
+												},
+												"experienceMaxYears": {
+													"nullable": true,
+													"type": "integer",
+													"minimum": 0,
+													"maximum": 40
+												},
+												"experienceText": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 240
+												},
+												"salaryText": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 240
+												},
+												"whyItFits": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 1500
+												},
+												"gapsToConfirm": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 1500
+												},
+												"bestEvidenceText": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 1500
+												},
+												"notes": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 4000
+												}
+											},
+											"required": ["company", "role", "country", "sourceProvider"],
+											"additionalProperties": false
+										}
+									}
+								},
+								"required": ["items"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Expiring preview with checksum and per-row operations"
+					}
+				}
+			}
+		},
+		"/jobs/upsert-batch/commit": {
+			"post": {
+				"summary": "Commit a previously previewed batch using previewId and checksum",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"previewId": {
+										"type": "string",
+										"format": "uuid",
+										"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+									},
+									"checksum": {
+										"type": "string",
+										"minLength": 16,
+										"maxLength": 128
+									}
+								},
+								"required": ["previewId", "checksum"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Batch outcomes"
+					},
+					"409": {
+						"description": "Expired or checksum mismatch"
+					}
+				}
+			}
+		},
+		"/jobs/{id}/mark-applied": {
+			"post": {
+				"summary": "Record confirmed external application submission (never auto-applies)",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"actuallySubmitted": {
+										"type": "boolean",
+										"enum": [true]
+									},
+									"appliedDate": {
+										"nullable": true,
+										"type": "string"
+									},
+									"appliedDateUnknown": {
+										"default": false,
+										"type": "boolean"
+									},
+									"applicationUrl": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2048
+									},
+									"resumeVersion": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 120
+									},
+									"sourceName": {
+										"default": "official_portal",
+										"type": "string",
+										"maxLength": 80
+									},
+									"notes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2000
+									},
+									"followUpDays": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 60
+									},
+									"createNewAttempt": {
+										"default": false,
+										"type": "boolean"
+									},
+									"attemptReason": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 300
+									},
+									"expectedVersion": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									}
+								},
+								"required": [
+									"actuallySubmitted",
+									"appliedDateUnknown",
+									"sourceName",
+									"createNewAttempt"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Linked or created application and scheduled follow-up"
+					}
+				}
+			}
+		},
+		"/jobs/{id}/archive": {
+			"post": {
+				"summary": "Archive opportunity with explicit reason",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"reason": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 500
+									},
+									"verifiedAt": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 64
+									},
+									"expectedVersion": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									}
+								},
+								"required": ["reason"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Archived"
+					}
+				}
+			}
+		},
+		"/jobs/{id}/restore": {
+			"post": {
+				"summary": "Restore an archived opportunity back to active pipeline",
+				"responses": {
+					"200": {
+						"description": "Restored"
+					}
+				}
+			}
+		},
+		"/applications": {
+			"get": {
+				"summary": "List applications with stage counts and pagination (or calendar view via ?view=calendar)",
+				"responses": {
+					"200": {
+						"description": "Applications list or calendar payload"
+					}
+				}
+			},
+			"post": {
+				"summary": "Create a standalone application (requires actuallySubmitted=true unless status is saved)",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"companyName": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 160
+									},
+									"roleTitle": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 200
+									},
+									"country": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 64
+									},
+									"location": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 160
+									},
+									"workMode": {
+										"default": "unknown",
+										"type": "string",
+										"enum": ["remote", "hybrid", "onsite", "unknown"]
+									},
+									"status": {
+										"default": "applied",
+										"type": "string",
+										"enum": [
+											"saved",
+											"applied",
+											"screening",
+											"assessment",
+											"interview",
+											"offer",
+											"accepted",
+											"rejected",
+											"withdrawn",
+											"closed"
+										]
+									},
+									"actuallySubmitted": {
+										"type": "boolean"
+									},
+									"appliedDate": {
+										"nullable": true,
+										"type": "string"
+									},
+									"applicationUrl": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2048
+									},
+									"sourceName": {
+										"default": "manual",
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 80
+									},
+									"resumeVersion": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 120
+									},
+									"notes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 4000
+									},
+									"legacyId": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 80
+									}
+								},
+								"required": ["companyName", "roleTitle", "workMode", "status", "sourceName"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Application created"
+					},
+					"422": {
+						"description": "Validation error"
+					}
+				}
+			}
+		},
+		"/applications/{id}": {
+			"get": {
+				"summary": "Get application detail, events timeline, interviews, offers, and tasks",
+				"responses": {
+					"200": {
+						"description": "Application detail"
+					}
+				}
+			}
+		},
+		"/applications/{id}/status": {
+			"patch": {
+				"summary": "Transition application status with evidence and optimistic concurrency",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"status": {
+										"type": "string",
+										"enum": [
+											"saved",
+											"applied",
+											"screening",
+											"assessment",
+											"interview",
+											"offer",
+											"accepted",
+											"rejected",
+											"withdrawn",
+											"closed"
+										]
+									},
+									"observedAt": {
+										"type": "string",
+										"maxLength": 64
+									},
+									"evidence": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 1000
+									},
+									"note": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2000
+									},
+									"sourceMessageId": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 255
+									},
+									"expectedVersion": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									}
+								},
+								"required": ["status", "evidence"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Updated application"
+					}
+				}
+			}
+		},
+		"/applications/{id}/events": {
+			"post": {
+				"summary": "Append an immutable timeline event to an application",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"eventType": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 80
+									},
+									"happenedAt": {
+										"type": "string",
+										"maxLength": 64
+									},
+									"sourceType": {
+										"default": "manual",
+										"type": "string",
+										"enum": ["manual", "email", "tris", "import"]
+									},
+									"sourceMessageId": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 255
+									},
+									"note": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 2000
+									},
+									"metadata": {
+										"type": "object",
+										"additionalProperties": {}
+									}
+								},
+								"required": ["eventType", "sourceType", "note"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Timeline event created"
+					}
+				}
+			}
+		},
+		"/applications/{id}/interviews": {
+			"post": {
+				"summary": "Record an interview with explicit IANA timezone and UTC timestamp",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"roundLabel": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 120
+									},
+									"scheduledDate": {
+										"type": "string"
+									},
+									"scheduledTime": {
+										"type": "string",
+										"pattern": "^\\d{2}:\\d{2}$"
+									},
+									"originalTimezone": {
+										"default": "Asia/Kolkata",
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 64
+									},
+									"durationMinutes": {
+										"default": 45,
+										"type": "integer",
+										"minimum": 10,
+										"maximum": 480
+									},
+									"format": {
+										"default": "video",
+										"type": "string",
+										"enum": ["video", "phone", "onsite", "take_home", "async"]
+									},
+									"interviewerName": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 120
+									},
+									"interviewerRole": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 120
+									},
+									"meetingUrl": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2048
+									},
+									"prepNotes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 3000
+									}
+								},
+								"required": [
+									"roundLabel",
+									"scheduledDate",
+									"scheduledTime",
+									"originalTimezone",
+									"durationMinutes",
+									"format"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Interview recorded"
+					}
+				}
+			}
+		},
+		"/interviews/{id}": {
+			"patch": {
+				"summary": "Update interview status or feedback notes",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"status": {
+										"type": "string",
+										"enum": ["scheduled", "completed", "cancelled", "rescheduled", "no_show"]
+									},
+									"feedbackNotes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 3000
+									},
+									"resultDate": {
+										"nullable": true,
+										"type": "string"
+									},
+									"nextStep": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 500
+									},
+									"prepNotes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 3000
+									},
+									"expectedVersion": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									}
+								},
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Interview updated"
+					}
+				}
+			}
+		},
+		"/applications/{id}/offers": {
+			"post": {
+				"summary": "Record a written offer on an application",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"offerDate": {
+										"type": "string"
+									},
+									"decisionDeadline": {
+										"nullable": true,
+										"type": "string"
+									},
+									"currency": {
+										"default": "USD",
+										"type": "string",
+										"minLength": 3,
+										"maxLength": 8
+									},
+									"annualBase": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"annualBonus": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"otherCash": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"equityText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 400
+									},
+									"benefitsText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1000
+									},
+									"relocationSupport": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 400
+									},
+									"visaSupport": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 400
+									},
+									"status": {
+										"default": "pending",
+										"type": "string",
+										"enum": ["pending", "accepted", "declined", "expired", "withdrawn"]
+									},
+									"notes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2000
+									}
+								},
+								"required": ["offerDate", "currency", "status"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Offer recorded"
+					}
+				}
+			}
+		},
+		"/offers/{id}": {
+			"patch": {
+				"summary": "Update offer status or terms",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"offerDate": {
+										"type": "string"
+									},
+									"decisionDeadline": {
+										"nullable": true,
+										"type": "string"
+									},
+									"currency": {
+										"default": "USD",
+										"type": "string",
+										"minLength": 3,
+										"maxLength": 8
+									},
+									"annualBase": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"annualBonus": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"otherCash": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"equityText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 400
+									},
+									"benefitsText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1000
+									},
+									"relocationSupport": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 400
+									},
+									"visaSupport": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 400
+									},
+									"status": {
+										"default": "pending",
+										"type": "string",
+										"enum": ["pending", "accepted", "declined", "expired", "withdrawn"]
+									},
+									"notes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2000
+									},
+									"expectedVersion": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									}
+								},
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Offer updated"
+					}
+				}
+			}
+		},
+		"/applications/{id}/follow-up": {
+			"post": {
+				"summary": "Schedule a follow-up task linked to an application",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"title": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 200
+									},
+									"kind": {
+										"default": "custom",
+										"type": "string",
+										"enum": [
+											"apply",
+											"follow_up",
+											"interview_prep",
+											"practice",
+											"open_source",
+											"research",
+											"custom"
+										]
+									},
+									"linkedEntityType": {
+										"nullable": true,
+										"type": "string",
+										"enum": ["job", "application", "contact", "interview"]
+									},
+									"linkedEntityId": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 80
+									},
+									"dueDate": {
+										"nullable": true,
+										"type": "string"
+									},
+									"priority": {
+										"default": 2,
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 3
+									},
+									"reason": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 500
+									},
+									"estimatedMinutes": {
+										"default": 15,
+										"type": "integer",
+										"minimum": 5,
+										"maximum": 480
+									},
+									"sourceEvidence": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 500
+									},
+									"dedupKey": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 160
+									}
+								},
+								"required": ["title", "kind", "priority", "reason", "estimatedMinutes"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Follow-up scheduled"
+					}
+				}
+			}
+		},
+		"/contacts": {
+			"get": {
+				"summary": "List contacts with verification flags and interactions",
+				"responses": {
+					"200": {
+						"description": "Contacts list"
+					}
+				}
+			}
+		},
+		"/contacts/upsert": {
+			"post": {
+				"summary": "Create or update a recruiter/company contact",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "string",
+										"format": "uuid",
+										"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+									},
+									"companyName": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 160
+									},
+									"name": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 160
+									},
+									"roleTitle": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 160
+									},
+									"contextText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 500
+									},
+									"publicWorkEmail": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 200,
+										"format": "email",
+										"pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+									},
+									"verifiedProfileUrl": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2048
+									},
+									"sourceUrl": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2048
+									},
+									"confidence": {
+										"default": "unverified",
+										"type": "string",
+										"enum": ["verified_public", "company_verified", "unverified"]
+									},
+									"isVerified": {
+										"default": false,
+										"type": "boolean"
+									},
+									"notes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2000
+									},
+									"expectedVersion": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									}
+								},
+								"required": ["name", "confidence", "isVerified"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Contact upserted"
+					}
+				}
+			}
+		},
+		"/companies": {
+			"get": {
+				"summary": "List researched companies",
+				"responses": {
+					"200": {
+						"description": "Companies list"
+					}
+				}
+			}
+		},
+		"/companies/upsert": {
+			"post": {
+				"summary": "Create or update a company record",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"id": {
+										"type": "string",
+										"format": "uuid",
+										"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+									},
+									"name": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 160
+									},
+									"country": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 64
+									},
+									"city": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 120
+									},
+									"industry": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 120
+									},
+									"careersUrl": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2048
+									},
+									"websiteUrl": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2048
+									},
+									"researchStatus": {
+										"default": "discovered",
+										"type": "string",
+										"enum": ["discovered", "verified", "target", "paused", "ineligible"]
+									},
+									"interestLevel": {
+										"default": "medium",
+										"type": "string",
+										"enum": ["high", "medium", "low"]
+									},
+									"sponsorTrackRecord": {
+										"default": "unknown",
+										"type": "string",
+										"enum": ["confirmed_sponsor", "possible", "unknown", "no_sponsorship"]
+									},
+									"source": {
+										"default": "manual",
+										"type": "string",
+										"maxLength": 120
+									},
+									"notes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 3000
+									},
+									"expectedVersion": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									}
+								},
+								"required": [
+									"name",
+									"researchStatus",
+									"interestLevel",
+									"sponsorTrackRecord",
+									"source"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Company upserted"
+					}
+				}
+			}
+		},
+		"/tasks": {
+			"get": {
+				"summary": "List tasks",
+				"responses": {
+					"200": {
+						"description": "Tasks list"
+					}
+				}
+			},
+			"post": {
+				"summary": "Create a task",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"title": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 200
+									},
+									"kind": {
+										"default": "custom",
+										"type": "string",
+										"enum": [
+											"apply",
+											"follow_up",
+											"interview_prep",
+											"practice",
+											"open_source",
+											"research",
+											"custom"
+										]
+									},
+									"linkedEntityType": {
+										"nullable": true,
+										"type": "string",
+										"enum": ["job", "application", "contact", "interview"]
+									},
+									"linkedEntityId": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 80
+									},
+									"dueDate": {
+										"nullable": true,
+										"type": "string"
+									},
+									"priority": {
+										"default": 2,
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 3
+									},
+									"reason": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 500
+									},
+									"estimatedMinutes": {
+										"default": 15,
+										"type": "integer",
+										"minimum": 5,
+										"maximum": 480
+									},
+									"sourceEvidence": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 500
+									},
+									"dedupKey": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 160
+									}
+								},
+								"required": ["title", "kind", "priority", "reason", "estimatedMinutes"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Task created"
+					}
+				}
+			}
+		},
+		"/tasks/{id}": {
+			"patch": {
+				"summary": "Update or snooze a task (assistant integrations cannot mark done)",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"status": {
+										"type": "string",
+										"enum": ["open", "done", "snoozed", "dismissed"]
+									},
+									"snoozedUntilDate": {
+										"nullable": true,
+										"type": "string"
+									},
+									"dueDate": {
+										"nullable": true,
+										"type": "string"
+									},
+									"title": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 200
+									},
+									"reason": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 500
+									},
+									"estimatedMinutes": {
+										"type": "integer",
+										"minimum": 5,
+										"maximum": 480
+									},
+									"expectedVersion": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									}
+								},
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Task updated"
+					}
+				}
+			}
+		},
+		"/daily-plans": {
+			"get": {
+				"summary": "Get today deterministic or authored daily plan",
+				"responses": {
+					"200": {
+						"description": "Daily plan"
+					}
+				}
+			}
+		},
+		"/daily-plans/upsert": {
+			"post": {
+				"summary": "Upsert a personalized daily plan",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"planDate": {
+										"type": "string"
+									},
+									"objective": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 400
+									},
+									"taskIds": {
+										"maxItems": 10,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"format": "uuid",
+											"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+										}
+									},
+									"rationale": {
+										"type": "string",
+										"minLength": 2,
+										"maxLength": 1000
+									},
+									"reflectionNotes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 2000
+									}
+								},
+								"required": ["planDate", "objective", "taskIds", "rationale"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Daily plan saved"
+					}
+				}
+			}
+		},
+		"/email-events/upsert-batch": {
+			"post": {
+				"summary": "Upsert minimized Gmail-derived events with deduplication and review queue",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"events": {
+										"minItems": 1,
+										"maxItems": 100,
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"provider": {
+													"default": "gmail",
+													"type": "string",
+													"minLength": 1,
+													"maxLength": 40
+												},
+												"accountKey": {
+													"default": "primary",
+													"type": "string",
+													"minLength": 1,
+													"maxLength": 80
+												},
+												"messageId": {
+													"type": "string",
+													"minLength": 1,
+													"maxLength": 255
+												},
+												"threadId": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 255
+												},
+												"happenedAt": {
+													"type": "string",
+													"minLength": 4,
+													"maxLength": 64
+												},
+												"senderMinimized": {
+													"type": "string",
+													"minLength": 1,
+													"maxLength": 160
+												},
+												"subjectMinimized": {
+													"type": "string",
+													"minLength": 1,
+													"maxLength": 240
+												},
+												"classification": {
+													"type": "string",
+													"enum": [
+														"application_receipt",
+														"employer_reply",
+														"interview_invite",
+														"assessment",
+														"offer",
+														"rejection",
+														"recruiter_outreach",
+														"ambiguous",
+														"other"
+													]
+												},
+												"sourceUrl": {
+													"nullable": true,
+													"type": "string",
+													"maxLength": 2048
+												},
+												"linkedApplicationId": {
+													"nullable": true,
+													"type": "string",
+													"format": "uuid",
+													"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+												}
+											},
+											"required": [
+												"provider",
+												"accountKey",
+												"messageId",
+												"happenedAt",
+												"senderMinimized",
+												"subjectMinimized",
+												"classification"
+											],
+											"additionalProperties": false
+										}
+									}
+								},
+								"required": ["events"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Batch processed"
+					}
+				}
+			}
+		},
+		"/sync-runs": {
+			"get": {
+				"summary": "List sync runs",
+				"responses": {
+					"200": {
+						"description": "Sync runs list"
+					}
+				}
+			}
+		},
+		"/sync-runs/start": {
+			"post": {
+				"summary": "Start a tracked sync run",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"source": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 80
+									},
+									"checkpointCursor": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 255
+									}
+								},
+								"required": ["source"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Sync run started"
+					}
+				}
+			}
+		},
+		"/sync-runs/{id}/finish": {
+			"post": {
+				"summary": "Complete a sync run with checkpoint and counts",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"status": {
+										"type": "string",
+										"enum": ["completed", "partial", "failed"]
+									},
+									"recordsRead": {
+										"default": 0,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"createdCount": {
+										"default": 0,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"updatedCount": {
+										"default": 0,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"skippedCount": {
+										"default": 0,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"reviewCount": {
+										"default": 0,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"errorCount": {
+										"default": 0,
+										"type": "integer",
+										"minimum": 0,
+										"maximum": 9007199254740991
+									},
+									"checkpointCursor": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 255
+									},
+									"summary": {
+										"type": "object",
+										"additionalProperties": {}
+									}
+								},
+								"required": [
+									"status",
+									"recordsRead",
+									"createdCount",
+									"updatedCount",
+									"skippedCount",
+									"reviewCount",
+									"errorCount"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Sync run finished"
+					}
+				}
+			}
+		},
+		"/audit": {
+			"get": {
+				"summary": "List recent redacted audit entries",
+				"responses": {
+					"200": {
+						"description": "Audit entries"
+					}
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,104 @@
+import { and, desc, eq } from 'drizzle-orm';
+import type { DbClient } from '../db/client';
+import { auditLog, idempotencyKeys, type ActorType } from '../db/schema';
+import { redactValue } from './logger';
+
+export interface AuditEntryInput {
+	userId: string;
+	actorType: ActorType;
+	actorId: string;
+	action: string;
+	entityType: string;
+	entityId: string;
+	requestId: string;
+	sourceAttribution?: string | null;
+	changedFields?: string[];
+	before?: unknown;
+	after?: unknown;
+	result?: 'ok' | 'conflict' | 'rejected' | 'error';
+}
+
+export async function writeAuditLog(db: DbClient, input: AuditEntryInput): Promise<string> {
+	const id = crypto.randomUUID();
+	await db.insert(auditLog).values({
+		id,
+		userId: input.userId,
+		actorType: input.actorType,
+		actorId: input.actorId,
+		action: input.action,
+		entityType: input.entityType,
+		entityId: input.entityId,
+		requestId: input.requestId,
+		sourceAttribution: input.sourceAttribution ?? null,
+		changedFieldsJson: JSON.stringify(input.changedFields ?? []),
+		beforeRedactedJson:
+			input.before === undefined ? null : JSON.stringify(redactValue(input.before)),
+		afterRedactedJson: input.after === undefined ? null : JSON.stringify(redactValue(input.after)),
+		result: input.result ?? 'ok'
+	});
+	return id;
+}
+
+export async function listAuditEntries(
+	db: DbClient,
+	userId: string,
+	options: { entityType?: string; entityId?: string; limit?: number } = {}
+) {
+	const limit = Math.min(200, Math.max(1, options.limit ?? 50));
+	const conditions = [eq(auditLog.userId, userId)];
+	if (options.entityType) conditions.push(eq(auditLog.entityType, options.entityType));
+	if (options.entityId) conditions.push(eq(auditLog.entityId, options.entityId));
+
+	return db
+		.select()
+		.from(auditLog)
+		.where(and(...conditions))
+		.orderBy(desc(auditLog.createdAt))
+		.limit(limit);
+}
+
+export async function findIdempotencyRecord(
+	db: DbClient,
+	userId: string,
+	routeKey: string,
+	idempotencyKey: string
+) {
+	const rows = await db
+		.select()
+		.from(idempotencyKeys)
+		.where(
+			and(
+				eq(idempotencyKeys.userId, userId),
+				eq(idempotencyKeys.routeKey, routeKey),
+				eq(idempotencyKeys.idempotencyKey, idempotencyKey)
+			)
+		)
+		.limit(1);
+	return rows[0] ?? null;
+}
+
+export async function saveIdempotencyRecord(
+	db: DbClient,
+	params: {
+		userId: string;
+		routeKey: string;
+		idempotencyKey: string;
+		requestHash: string;
+		responseStatus: number;
+		responseBody: unknown;
+	}
+) {
+	const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+	await db
+		.insert(idempotencyKeys)
+		.values({
+			userId: params.userId,
+			routeKey: params.routeKey,
+			idempotencyKey: params.idempotencyKey,
+			requestHash: params.requestHash,
+			responseStatus: params.responseStatus,
+			responseBodyJson: JSON.stringify(params.responseBody),
+			expiresAt
+		})
+		.onConflictDoNothing();
+}
