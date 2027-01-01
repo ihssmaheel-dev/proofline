@@ -17,6 +17,11 @@ import {
 	markAppliedSchema,
 	offerCreateSchema,
 	offerPatchSchema,
+	prepAssignmentUpsertSchema,
+	prepAttemptCreateSchema,
+	prepImportCommitSchema,
+	prepImportPreviewSchema,
+	prepItemArchiveSchema,
 	syncRunFinishSchema,
 	syncRunStartSchema,
 	taskCreateSchema,
@@ -325,6 +330,79 @@ export function buildOpenApiDocument(baseUrl = 'https://proofline.example.invali
 				get: {
 					summary: 'List recent redacted audit entries',
 					responses: { '200': { description: 'Audit entries' } }
+				}
+			},
+			'/preparation/today': {
+				get: {
+					summary: 'Read today’s 4 preparation slots, review due queue, and 7d practice summary',
+					responses: { '200': { description: 'Read-only daily preparation snapshot' } }
+				}
+			},
+			'/preparation/items': {
+				get: {
+					summary:
+						'Cursor-paginated preparation bank items filtered by category, day, review, or search query',
+					responses: { '200': { description: 'Preparation bank page' } }
+				}
+			},
+			'/preparation/items/{id}': {
+				get: {
+					summary: 'Get a single preparation item with versions, attempt history, and evidence',
+					responses: {
+						'200': { description: 'Preparation item detail' },
+						'404': { description: 'Not found' }
+					}
+				}
+			},
+			'/preparation/items/{id}/attempts': {
+				post: {
+					summary: 'Record an owner-only practice attempt and confidence score',
+					requestBody: jsonRequest(prepAttemptCreateSchema),
+					responses: {
+						'201': { description: 'Practice attempt recorded' },
+						'403': { description: 'Forbidden for non-owner assistant tokens' }
+					}
+				}
+			},
+			'/preparation/items/{id}/archive': {
+				post: {
+					summary: 'Archive or restore a preparation item while preserving attempt history',
+					requestBody: jsonRequest(prepItemArchiveSchema),
+					responses: { '200': { description: 'Updated item state' } }
+				}
+			},
+			'/preparation/summary': {
+				get: {
+					summary: 'Read practice velocity and category breakdown over 7d, 30d, 90d, or all time',
+					responses: { '200': { description: 'Practice summary' } }
+				}
+			},
+			'/preparation/import/preview': {
+				post: {
+					summary: 'Dry-run validate a JSON preparation bank before commit',
+					requestBody: jsonRequest(prepImportPreviewSchema),
+					responses: { '200': { description: 'Expiring preview with checksum and diffs' } }
+				}
+			},
+			'/preparation/import/commit': {
+				post: {
+					summary: 'Commit a previewed JSON preparation bank transactionally',
+					requestBody: jsonRequest(prepImportCommitSchema),
+					responses: {
+						'200': { description: 'Committed preparation bank counts' },
+						'409': { description: 'Preview expired or checksum mismatch' }
+					}
+				}
+			},
+			'/preparation/assignments/upsert': {
+				post: {
+					summary:
+						'Assign up to 4 preparation slots (1 per category) to a daily plan with expectedVersion and operationId',
+					requestBody: jsonRequest(prepAssignmentUpsertSchema),
+					responses: {
+						'200': { description: 'Updated daily preparation snapshot' },
+						'409': { description: 'Daily plan version conflict or idempotency mismatch' }
+					}
 				}
 			}
 		}

@@ -172,6 +172,7 @@
 	let currentSectionLabel = $derived.by(() => {
 		const path = page.url.pathname;
 		if (path.startsWith('/settings')) return 'Settings';
+		if (path.startsWith('/preparation')) return 'Preparation';
 		return navItems.find((item) => isActive(item.href))?.label ?? 'Workspace';
 	});
 
@@ -460,6 +461,14 @@
 								<Users class="size-3.5 text-[var(--text-muted)]" />
 								<span>New Contact</span>
 							</DropdownMenu.Item>
+							<DropdownMenu.Separator class="my-1 h-px bg-[var(--border-hairline)]" />
+							<DropdownMenu.Item
+								onSelect={() => void goto('/preparation')}
+								class="flex cursor-pointer items-center gap-2 rounded-[var(--radius-xs)] px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--text-primary)] outline-none data-[highlighted]:bg-[var(--bg-hover)]"
+							>
+								<CalendarCheck2 class="size-3.5 text-[var(--accent)]" />
+								<span>Daily Preparation</span>
+							</DropdownMenu.Item>
 						</DropdownMenu.Content>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
@@ -674,6 +683,14 @@
 		>
 			<Plus class="size-4 text-[var(--text-muted)]" />
 			<span>New Contact / Company</span>
+		</a>
+		<a
+			href="/preparation"
+			onclick={() => (quickCreateOpen = false)}
+			class="flex min-h-[46px] items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3.5 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+		>
+			<CalendarCheck2 class="size-4 text-[var(--accent)]" />
+			<span>Daily Preparation</span>
 		</a>
 
 		{#if installPromptEvent}

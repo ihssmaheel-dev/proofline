@@ -71,11 +71,26 @@ export const API_SCOPES = [
 	'contacts:write',
 	'tasks:read',
 	'tasks:write',
+	'prep:read',
+	'prep:write',
 	'email-events:write',
 	'sync-runs:write',
 	'audit:read'
 ] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
+
+export const PREP_CATEGORIES = ['behavioral', 'technical', 'english', 'coding'] as const;
+export type PrepCategory = (typeof PREP_CATEGORIES)[number];
+
+export const PREP_RESULT_STATUSES = [
+	'strong',
+	'needs_review',
+	'completed',
+	'passed',
+	'partial',
+	'skipped'
+] as const;
+export type PrepResultStatus = (typeof PREP_RESULT_STATUSES)[number];
 
 const idCol = () =>
 	text('id')
@@ -932,3 +947,170 @@ export const rateLimitBuckets = sqliteTable('rate_limit_buckets', {
 	count: integer('count').notNull().default(0),
 	resetAt: integer('reset_at').notNull()
 });
+
+export const prepCategories = sqliteTable(
+	'prep_categories',
+	{
+		id: idCol(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		slug: text('slug').notNull(),
+		label: text('label').notNull(),
+		defaultMinutes: integer('default_minutes').notNull().default(10),
+		includeInDaily: integer('include_in_daily', { mode: 'boolean' }).notNull().default(true),
+		sortOrder: integer('sort_order').notNull().default(50),
+		createdAt: text('created_at').notNull().$defaultFn(nowIso),
+		updatedAt: text('updated_at').notNull().$defaultFn(nowIso)
+	},
+	(t) => [
+		uniqueIndex('uq_prep_categories_user_slug').on(t.userId, t.slug),
+		index('idx_prep_categories_user_sort').on(t.userId, t.sortOrder, t.label),
+		check(
+			'chk_prep_categories_minutes',
+			sql`${t.defaultMinutes} >= 1 AND ${t.defaultMinutes} <= 180`
+		)
+	]
+);
+
+export const prepItems = sqliteTable(
+	'prep_items',
+	{
+		id: idCol(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		stableId: text('stable_id').notNull(),
+		dayNumber: integer('day_number').notNull(),
+		theme: text('theme').notNull(),
+		category: text('category').notNull(),
+		title: text('title').notNull(),
+		prompt: text('prompt').notNull(),
+		suggestedAnswer: text('suggested_answer'),
+		followUp: text('follow_up'),
+		examplesText: text('examples_text'),
+		ruleText: text('rule_text'),
+		completionGuidance: text('completion_guidance'),
+		language: text('language'),
+		estimatedMinutes: integer('estimated_minutes').notNull().default(10),
+		contentVersion: integer('content_version').notNull().default(1),
+		contentHash: text('content_hash').notNull(),
+		isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
+		archivedAt: text('archived_at'),
+		needsReview: integer('needs_review', { mode: 'boolean' }).notNull().default(false),
+		reviewDueDate: text('review_due_date'),
+		lastAttemptedAt: text('last_attempted_at'),
+		lastConfidence: integer('last_confidence'),
+		lastResult: text('last_result'),
+		evidenceId: text('evidence_id').references(() => careerEvidence.id, { onDelete: 'set null' }),
+		version: integer('version').notNull().default(1),
+		createdAt: text('created_at').notNull().$defaultFn(nowIso),
+		updatedAt: text('updated_at').notNull().$defaultFn(nowIso)
+	},
+	(t) => [
+		uniqueIndex('uq_prep_items_user_stable').on(t.userId, t.stableId),
+		index('idx_prep_items_user_cat_day').on(t.userId, t.category, t.dayNumber),
+		index('idx_prep_items_user_review').on(t.userId, t.needsReview, t.reviewDueDate),
+		check(
+			'chk_prep_items_category',
+			sql`length(${t.category}) >= 2 AND length(${t.category}) <= 40`
+		),
+		check(
+			'chk_prep_items_minutes',
+			sql`${t.estimatedMinutes} >= 1 AND ${t.estimatedMinutes} <= 180`
+		),
+		check(
+			'chk_prep_items_last_conf',
+			sql`${t.lastConfidence} IS NULL OR (${t.lastConfidence} >= 1 AND ${t.lastConfidence} <= 5)`
+		)
+	]
+);
+
+export const prepItemVersions = sqliteTable(
+	'prep_item_versions',
+	{
+		id: idCol(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		prepItemId: text('prep_item_id')
+			.notNull()
+			.references(() => prepItems.id, { onDelete: 'cascade' }),
+		versionNumber: integer('version_number').notNull(),
+		contentHash: text('content_hash').notNull(),
+		snapshotJson: text('snapshot_json').notNull(),
+		createdAt: text('created_at').notNull().$defaultFn(nowIso)
+	},
+	(t) => [
+		uniqueIndex('uq_prep_item_versions_item_ver').on(t.prepItemId, t.versionNumber),
+		index('idx_prep_item_versions_user').on(t.userId, t.prepItemId)
+	]
+);
+
+export const prepAssignments = sqliteTable(
+	'prep_assignments',
+	{
+		id: idCol(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		dailyPlanId: text('daily_plan_id')
+			.notNull()
+			.references(() => dailyPlans.id, { onDelete: 'cascade' }),
+		planDate: text('plan_date').notNull(),
+		slot: text('slot').notNull(),
+		prepItemId: text('prep_item_id')
+			.notNull()
+			.references(() => prepItems.id, { onDelete: 'cascade' }),
+		taskId: text('task_id')
+			.notNull()
+			.references(() => tasks.id, { onDelete: 'cascade' }),
+		assignedBy: text('assigned_by').notNull().default('system'),
+		createdAt: text('created_at').notNull().$defaultFn(nowIso),
+		updatedAt: text('updated_at').notNull().$defaultFn(nowIso)
+	},
+	(t) => [
+		uniqueIndex('uq_prep_assignments_plan_slot').on(t.userId, t.dailyPlanId, t.slot),
+		uniqueIndex('uq_prep_assignments_date_slot').on(t.userId, t.planDate, t.slot),
+		index('idx_prep_assignments_task').on(t.userId, t.taskId),
+		index('idx_prep_assignments_item').on(t.userId, t.prepItemId),
+		check('chk_prep_assignments_slot', sql`length(${t.slot}) >= 2 AND length(${t.slot}) <= 40`)
+	]
+);
+
+export const prepAttempts = sqliteTable(
+	'prep_attempts',
+	{
+		id: idCol(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		prepItemId: text('prep_item_id')
+			.notNull()
+			.references(() => prepItems.id, { onDelete: 'cascade' }),
+		prepAssignmentId: text('prep_assignment_id').references(() => prepAssignments.id, {
+			onDelete: 'set null'
+		}),
+		contentVersion: integer('content_version').notNull(),
+		practiceDate: text('practice_date').notNull(),
+		responseText: text('response_text'),
+		revealedAnswer: integer('revealed_answer', { mode: 'boolean' }).notNull().default(false),
+		followUpNotes: text('follow_up_notes'),
+		resultStatus: text('result_status').notNull().default('completed'),
+		confidence: integer('confidence').notNull(),
+		reviewDueDate: text('review_due_date'),
+		evidenceId: text('evidence_id').references(() => careerEvidence.id, { onDelete: 'set null' }),
+		evidenceNote: text('evidence_note'),
+		minutesSpent: integer('minutes_spent'),
+		createdAt: text('created_at').notNull().$defaultFn(nowIso)
+	},
+	(t) => [
+		index('idx_prep_attempts_user_item_time').on(t.userId, t.prepItemId, t.createdAt),
+		index('idx_prep_attempts_user_date').on(t.userId, t.practiceDate),
+		check('chk_prep_attempts_conf', sql`${t.confidence} >= 1 AND ${t.confidence} <= 5`),
+		check(
+			'chk_prep_attempts_result',
+			sql`${t.resultStatus} IN ('strong', 'needs_review', 'completed', 'passed', 'partial', 'skipped')`
+		)
+	]
+);

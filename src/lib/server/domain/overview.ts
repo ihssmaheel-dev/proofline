@@ -12,7 +12,8 @@ import {
 	userPreferences
 } from '../db/schema';
 import { addDaysToIsoDate, formatDateInZone, getIsoWeekBounds } from './dates';
-import { ensureDeterministicDailyPlan } from './tasks';
+import { getPreparationToday } from './preparation';
+import { getPersistedDailyPlan } from './tasks';
 
 export async function getTodayOverview(db: DbClient, userId: string) {
 	const prefs = (
@@ -28,6 +29,7 @@ export async function getTodayOverview(db: DbClient, userId: string) {
 
 	const [
 		{ plan, tasks: planTasks },
+		preparation,
 		allApps,
 		openTasks,
 		nextInterviews,
@@ -35,7 +37,8 @@ export async function getTodayOverview(db: DbClient, userId: string) {
 		recentAudits,
 		latestSync
 	] = await Promise.all([
-		ensureDeterministicDailyPlan(db, userId),
+		getPersistedDailyPlan(db, userId, todayDate),
+		getPreparationToday(db, userId, todayDate),
 		db.select().from(applications).where(eq(applications.userId, userId)),
 		db
 			.select()
@@ -110,11 +113,43 @@ export async function getTodayOverview(db: DbClient, userId: string) {
 		});
 	}
 
-	// Also merge any open due tasks not in the daily plan
-	const planTaskIds = new Set(planTasks.map((t) => t.id));
-	const additionalDueTasks = openTasks
-		.filter((t) => !planTaskIds.has(t.id) && (!t.dueDate || t.dueDate <= todayDate))
-		.slice(0, 12);
+	// Merge only urgent / current due tasks not in the daily plan, avoiding duplicate IDs or infinite backlog
+	const dedupedPlanTasks: typeof planTasks = [];
+	const seenTaskIds = new Set<string>();
+	for (const t of planTasks) {
+		if (seenTaskIds.has(t.id)) continue;
+		seenTaskIds.add(t.id);
+		dedupedPlanTasks.push(t);
+	}
+
+	const hasPrepBank = preparation.summary7d.totalItems > 0;
+	let plannedMinutesUsed = dedupedPlanTasks.reduce((s, t) => s + t.estimatedMinutes, 0);
+	const additionalDueTasks: typeof planTasks = [];
+	let overdueBacklogCount = 0;
+
+	for (const t of openTasks) {
+		if (seenTaskIds.has(t.id)) continue;
+		if (t.dueDate && t.dueDate > todayDate) continue;
+		// Hide stale past generic or old skipped-day practice placeholders when bank items exist
+		if (hasPrepBank && t.kind === 'practice' && !t.linkedEntityId) continue;
+		if (t.dedupKey?.startsWith('prep:') && t.dueDate !== todayDate) continue;
+
+		const isUrgentInterview = t.kind === 'interview_prep' || t.linkedEntityType === 'interview';
+		const isDueTodayOrOwner = t.dueDate === todayDate || t.generatedBy === 'owner';
+
+		if (
+			isUrgentInterview ||
+			(isDueTodayOrOwner &&
+				additionalDueTasks.length < 3 &&
+				plannedMinutesUsed + t.estimatedMinutes <= dailyActionMinutes + 15)
+		) {
+			seenTaskIds.add(t.id);
+			additionalDueTasks.push(t);
+			plannedMinutesUsed += t.estimatedMinutes;
+		} else if (t.dueDate && t.dueDate < todayDate) {
+			overdueBacklogCount += 1;
+		}
+	}
 
 	return {
 		asOf: nowIso,
@@ -130,7 +165,9 @@ export async function getTodayOverview(db: DbClient, userId: string) {
 			upcomingInterviews: nextInterviews.length
 		},
 		dailyPlan: plan,
-		todayTasks: [...planTasks, ...additionalDueTasks],
+		todayTasks: [...dedupedPlanTasks, ...additionalDueTasks],
+		overdueBacklogCount,
+		preparation,
 		nextInterview: nextInterviews[0] ?? null,
 		upcomingInterviews: nextInterviews,
 		weeklyTrend,

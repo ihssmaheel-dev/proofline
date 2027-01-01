@@ -10,31 +10,32 @@ Tokens live in `src/lib/styles/tokens.css` as CSS custom properties and map dire
 
 ### Light Theme
 
-- Canvas: `#FFFFFF`
-- Sidebar / muted surface: `#F7F8F7`
-- Raised surface: `#FFFFFF`
-- Primary ink: `#171A18`
-- Secondary ink: `#58625D`
-- Border / hairline: `#E3E7E4`
-- Brand / interactive: `#29483B` (hover `#20392F`)
-- Positive: `#17643B` (subtle tint `#ECF6F0`)
-- Warning: `#875508` (subtle tint `#FDF5E6`)
-- Critical: `#A32C30` (subtle tint `#FCEEEE`)
-- Informational: `#315B97` (subtle tint `#EEF4FC`)
+- Canvas: `#f7f7f8`
+- Sidebar / muted subtle surface: `#ffffff` / `#efeff1`
+- Raised & elevated surfaces: `#ffffff`
+- Primary ink: `#111318`
+- Secondary ink: `#525866` (`--text-muted`: `#5c6370`)
+- Border hairline / control: `rgba(15, 23, 42, 0.08)` / `rgba(15, 23, 42, 0.14)`
+- Primary action button: `#111318` (`--brand-fg`: `#ffffff`, hover `#232730`)
+- Cobalt accent: `#1d4ed8` (`--accent-soft`: `rgba(29, 78, 216, 0.09)`)
+- Positive: `#065f46` (`--status-positive-bg`: `rgba(4, 120, 87, 0.09)`)
+- Warning: `#92400e` (`--status-warning-bg`: `rgba(180, 83, 9, 0.1)`)
+- Critical: `#9f1239` (`--status-critical-bg`: `rgba(190, 18, 60, 0.09)`)
+- Informational: `#1e40af` (`--status-info-bg`: `rgba(29, 78, 216, 0.09)`)
 
 ### Dark Theme
 
-- Canvas: `#101110`
-- Sidebar / muted surface: `#171917`
-- Raised surface: `#1B1D1B`
-- Primary ink: `#F2F4F2`
-- Secondary ink: `#ADB7B0`
-- Border / hairline: `#303630`
-- Brand / interactive: `#A5CDB5` (hover `#C4E2CF`, text on brand `#101110`)
-- Positive: `#83D3A4` (subtle tint `#15291E`)
-- Warning: `#F0C16D` (subtle tint `#2B2213`)
-- Critical: `#F3A1A1` (subtle tint `#2D1819`)
-- Informational: `#9EBFF4` (subtle tint `#172233`)
+- Canvas: `#0b0c0e`
+- Sidebar / raised surface: `#121417` (`--bg-elevated`: `#1a1d21`, `--bg-subtle`: `#1c2026`)
+- Primary ink: `#f3f4f6`
+- Secondary ink: `#a1a9b5` (`--text-muted`: `#8e96a4`)
+- Border hairline / control: `rgba(255, 255, 255, 0.08)` / `rgba(255, 255, 255, 0.14)`
+- Primary action button: `#f3f4f6` (`--brand-fg`: `#0b0c0e`, hover `#ffffff`)
+- Cobalt accent: `#60a5fa` (`--accent-soft`: `rgba(59, 130, 246, 0.14)`)
+- Positive: `#34d399` (`--status-positive-bg`: `rgba(52, 211, 153, 0.13)`)
+- Warning: `#fbbf24` (`--status-warning-bg`: `rgba(251, 191, 36, 0.13)`)
+- Critical: `#fb7185` (`--status-critical-bg`: `rgba(251, 113, 133, 0.13)`)
+- Informational: `#60a5fa` (`--status-info-bg`: `rgba(59, 130, 246, 0.14)`)
 
 All text/background and interactive combinations are checked against WCAG 2.2 AA contrast ratios, and statuses pair color with explicit labels and consistent Lucide icons.
 
@@ -46,12 +47,12 @@ All text/background and interactive combinations are checked against WCAG 2.2 AA
 - **Shell**:
   - Desktop (`1280px`, `1440px`): collapsible `232px` sidebar (`56px` rail), `56px` sticky topbar with breadcrumbs, `Ctrl/Cmd+K` search palette trigger, sync freshness indicator, single `+ Add` action, and account menu.
   - Tablet (`768px`): collapsed rail or compact drawer navigation.
-  - Mobile (`390px`): bottom navigation (`Today`, `Opportunities`, `Applications`, `More`), `16px` readable inputs, full-sheet detail drawers, zero horizontal page overflow.
+  - Mobile (`390px`): 5-tab bottom bar (`Today`, `Roles`, `Apps`, `People`, `Insights`) plus `+` Quick Create sheet reaching Preparation and entities, `16px` readable inputs, full-sheet detail dialogs, zero horizontal page overflow.
 
-## Five Navigation Sections
+## Five Main Sections & Daily Preparation
 
-1. **Today**: Focused morning action list (checkbox completion, reason, estimated minutes, due date, snooze), compact 3-metric strip, next interview card, weekly application progress chart (with table fallback), recent activity, and up to 5 verified high-priority leads.
-2. **Opportunities**: Workhorse filterable table (`Ready`, `Verify first`, `Saved`, `Archive` tabs), multi-criteria filters persisted in URL query params, sticky header, pagination, bulk save/archive, and slide-over/routable detail view with honest score breakdown, visa evidence, and safe `Mark as applied` transaction flow.
-3. **Applications**: Unified table + optional stage board + interview calendar view over one dataset; immutable timeline events, interview recording (explicit IANA timezone + Asia/Kolkata preview), and offer component breakdown.
-4. **Contacts**: Companies, verified public recruiter contacts (`No verified contact` when unconfirmed), verified vs unverified-screenshot agency references, communication log, and human-approved follow-up drafts.
-5. **Insights**: Funnel cohorts (excluding `Saved` from submitted cohorts), weekly velocity chart with true dates, country/visa breakdown, career evidence library (`production` vs `personal`), and research/sync audit log. Settings (`timezone`, targets, integration credentials, import/export, review queue) live cleanly under the account menu.
+1. **Today (`/today`)**: Focused Morning Command Center with shared 45-minute budget, compact **Preparation** 4-slot group (`HR / Behavioral`, `Technical`, `Spoken English`, `Coding Practice`), prioritized career actions (`Today's actions` keeping due urgent interviews visible while parking excess stale backlog), 3-metric strip, next interview card, weekly application progress chart, recent activity, and up to 5 verified high-priority leads. Daily practice flow lives in `/preparation` with owner-only completion, revealable answers, follow-up reflection, career evidence links, and mobile Back focus retention.
+2. **Opportunities (`/opportunities`)**: Workhorse filterable table (`Ready`, `Verify first`, `Saved`, `Archive` tabs), multi-criteria filters persisted in URL query params, sticky header, pagination, bulk save/archive, and slide-over/routable detail view with honest score breakdown, visa evidence, and safe `Mark as applied` transaction flow.
+3. **Applications (`/applications`)**: Unified table + optional stage board + interview calendar view over one dataset; immutable timeline events, interview recording (explicit IANA timezone + Asia/Kolkata preview), and offer component breakdown.
+4. **Contacts (`/contacts`)**: Companies, verified public recruiter contacts (`No verified contact` when unconfirmed), verified vs unverified-screenshot agency references, communication log, and human-approved follow-up drafts.
+5. **Insights (`/insights`)**: Submitted-only funnel cohorts (excluding `Saved`), weekly submission velocity alongside isolated 30-day Preparation Practice Metrics, country/visa breakdown, career evidence library (`production` vs `personal`), and research/sync audit log. Settings (`timezone`, targets, integration credentials, spreadsheet & preparation bank import/export, review queue) live under the Settings menu.

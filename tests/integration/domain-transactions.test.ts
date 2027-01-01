@@ -23,6 +23,12 @@ import {
 	updateContactInteractionStatus,
 	upsertContact
 } from '../../src/lib/server/domain/contacts';
+import {
+	createTask,
+	ensureDeterministicDailyPlan,
+	updateTask,
+	upsertDailyPlan
+} from '../../src/lib/server/domain/tasks';
 import { upsertEmailEventsBatch } from '../../src/lib/server/domain/insights';
 import { DomainError } from '../../src/lib/server/domain/errors';
 
@@ -339,5 +345,330 @@ describe('Domain transactions & concurrency safeguards', () => {
 
 		const approved = await updateContactInteractionStatus(db, actor, draft.id, 'approved_by_owner');
 		expect(approved.status).toBe('approved_by_owner');
+	});
+
+	it('validates task link ownership, deduplicates concurrent tasks, and enforces daily plan versions & preservation', async () => {
+		const foreignId = crypto.randomUUID();
+		await expect(
+			createTask(db, actor, {
+				title: 'Foreign job check',
+				kind: 'apply',
+				linkedEntityType: 'job',
+				linkedEntityId: foreignId,
+				reason: 'Should fail cleanly'
+			})
+		).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+
+		// Concurrent createTask with same dedupKey returns single deduplicated record
+		const [t1, t2] = await Promise.all([
+			createTask(db, actor, {
+				title: 'Follow up Harborline',
+				kind: 'follow_up',
+				reason: 'Concurrent test',
+				dedupKey: 'follow_up:concurrent-1'
+			}),
+			createTask(db, actor, {
+				title: 'Follow up Harborline',
+				kind: 'follow_up',
+				reason: 'Concurrent test',
+				dedupKey: 'follow_up:concurrent-1'
+			})
+		]);
+		expect(t1.id).toBe(t2.id);
+		expect(await db.select().from(tasks)).toHaveLength(1);
+
+		const ownerTask = await createTask(db, actor, {
+			title: 'Owner completed move',
+			kind: 'custom',
+			reason: 'Keep completed task in plan'
+		});
+		await updateTask(db, actor, ownerTask.id, { status: 'done', expectedVersion: 1 });
+
+		const extraTask = await createTask(db, actor, {
+			title: 'Secondary research move',
+			kind: 'research',
+			reason: 'Replaceable task'
+		});
+
+		const createdPlan = await upsertDailyPlan(db, actor, {
+			planDate: '2027-01-01',
+			objective: 'Initial plan',
+			taskIds: [ownerTask.id],
+			rationale: 'Initial baseline',
+			reflectionNotes: 'Owner reflection notes stay intact',
+			operationId: 'op-plan-create-1'
+		});
+		expect(createdPlan.version).toBe(1);
+
+		// Idempotent replay returns identical plan
+		const replayedPlan = await upsertDailyPlan(db, actor, {
+			planDate: '2027-01-01',
+			objective: 'Initial plan',
+			taskIds: [ownerTask.id],
+			rationale: 'Initial baseline',
+			reflectionNotes: 'Owner reflection notes stay intact',
+			operationId: 'op-plan-create-1'
+		});
+		expect(replayedPlan.id).toBe(createdPlan.id);
+		expect(replayedPlan.version).toBe(1);
+
+		// Missing or stale expectedVersion rejected
+		await expect(
+			upsertDailyPlan(db, actor, {
+				planDate: '2027-01-01',
+				objective: 'Stale overwrite',
+				taskIds: [extraTask.id],
+				rationale: 'No version'
+			})
+		).rejects.toMatchObject({ code: 'CONFLICT', status: 409 });
+
+		// Foreign/missing taskIds rejected
+		await expect(
+			upsertDailyPlan(db, actor, {
+				planDate: '2027-01-01',
+				objective: 'Foreign task',
+				taskIds: [crypto.randomUUID()],
+				rationale: 'Invalid task ref',
+				expectedVersion: 1
+			})
+		).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+
+		// Tris update preserves reflection notes and owner completed task
+		const trisActor = { ...actor, actorType: 'tris' as const, actorId: 'cred:tris-1' };
+		const updatedPlan = await upsertDailyPlan(db, trisActor, {
+			planDate: '2027-01-01',
+			objective: 'Tris updated plan',
+			taskIds: [extraTask.id],
+			rationale: 'Refocused slots',
+			reflectionNotes: null,
+			expectedVersion: 1
+		});
+		expect(updatedPlan.version).toBe(2);
+		expect(updatedPlan.reflectionNotes).toBe('Owner reflection notes stay intact');
+		const mergedIds = JSON.parse(updatedPlan.taskIdsJson) as string[];
+		expect(mergedIds).toContain(extraTask.id);
+		expect(mergedIds).toContain(ownerTask.id);
+
+		// Concurrent deterministic plan calls yield single plan without error
+		const [p1, p2] = await Promise.all([
+			ensureDeterministicDailyPlan(db, actor.userId),
+			ensureDeterministicDailyPlan(db, actor.userId)
+		]);
+		expect(p1.plan.id).toBe(p2.plan.id);
+
+		// Concurrent conflicting upsertDailyPlan updates against the same version: one wins, one gets 409 CONFLICT
+		const raceResults = await Promise.allSettled([
+			upsertDailyPlan(db, actor, {
+				planDate: '2027-01-01',
+				objective: 'Race A',
+				taskIds: [extraTask.id],
+				rationale: 'Race test A',
+				expectedVersion: 2
+			}),
+			upsertDailyPlan(db, actor, {
+				planDate: '2027-01-01',
+				objective: 'Race B',
+				taskIds: [extraTask.id],
+				rationale: 'Race test B',
+				expectedVersion: 2
+			})
+		]);
+		const fulfilled = raceResults.filter((r) => r.status === 'fulfilled');
+		const rejected = raceResults.filter((r) => r.status === 'rejected');
+		expect(fulfilled).toHaveLength(1);
+		expect(rejected).toHaveLength(1);
+	});
+
+	it('plans 4 daily preparation slots within shared budget, keeps urgent interviews, bounds backlog, and enforces owner-only completion', async () => {
+		const {
+			previewPreparationImport,
+			commitPreparationImport,
+			recordPrepAttempt,
+			setPrepItemArchived,
+			getPreparationItemDetail
+		} = await import('../../src/lib/server/domain/preparation');
+		const { getTodayOverview } = await import('../../src/lib/server/domain/overview');
+
+		// 1. Commit a fictional 1-day 4-slot prep bank
+		const preview = await previewPreparationImport(db, actor, {
+			sourceName: 'fictional-day1.json',
+			bank: {
+				schemaVersion: 1,
+				days: [
+					{
+						day: 1,
+						theme: 'Distributed Systems',
+						interview: [
+							{
+								id: 'HR-PLAN-01',
+								category: 'behavioral',
+								question: 'Tell me about resolving an ambiguous engineering trade-off.',
+								suggestedAnswer: 'Aligned stakeholders around error budgets.',
+								followUp: 'How did you measure impact?'
+							},
+							{
+								id: 'TECH-PLAN-01',
+								category: 'technical',
+								question: 'Explain idempotency keys in webhook handlers.',
+								suggestedAnswer: 'Store key + payload hash with unique constraint.',
+								followUp: 'What happens on payload mismatch?'
+							}
+						],
+						english: {
+							id: 'EN-PLAN-01',
+							minutes: 8,
+							task: 'Explain system resilience in 90 seconds.',
+							completion: 'Deliver two clean transitions without fillers.'
+						},
+						coding: {
+							id: 'CODE-PLAN-01',
+							minutes: 15,
+							language: 'TypeScript',
+							prompt: 'Build an LRU cache get/put structure.',
+							examples: 'cap=2, put(1,1), put(2,2), get(1)->1',
+							rule: 'O(1) operations using Map insertion ordering.'
+						}
+					}
+				]
+			}
+		});
+		await commitPreparationImport(db, actor, {
+			previewId: preview.previewId,
+			checksum: preview.checksum,
+			backupConfirmed: true,
+			operationId: 'op-plan-bank-1'
+		});
+
+		// 2. Add a stale skipped-day overdue task AND an urgent scheduled interview prep task
+		await createTask(db, actor, {
+			title: 'Very old skipped follow-up',
+			kind: 'follow_up',
+			dueDate: '2025-11-01',
+			priority: 3,
+			reason: 'Old backlog test',
+			estimatedMinutes: 15
+		});
+		const createdJob = await createJob(db, actor, {
+			companyName: 'Helios Tech',
+			title: 'Senior Full Stack Engineer',
+			country: 'SG',
+			officialUrl: 'https://careers.example.test/helios/fs',
+			visaCategory: 'explicit_role_sponsor',
+			verificationTier: 'verified_official',
+			postedAt: '2026-12-30',
+			technicalFitText: 'TypeScript, Node.js, PostgreSQL'
+		});
+		const applied = await markJobAsApplied(db, actor, createdJob!.job.id, {
+			actuallySubmitted: true,
+			appliedDate: '2026-12-28'
+		});
+		const iv = await createInterview(db, actor, applied.applicationId, {
+			roundLabel: 'Technical Loop',
+			scheduledDate: '2027-06-10',
+			scheduledTime: '10:00',
+			originalTimezone: 'Asia/Singapore',
+			durationMinutes: 45,
+			format: 'video'
+		});
+
+		// 3. Run deterministic planner + read-only overview
+		const planResult = await ensureDeterministicDailyPlan(db, actor.userId);
+		const overview = await getTodayOverview(db, actor.userId);
+
+		// Exactly 4 preparation slots assigned; generic practice placeholder omitted
+		expect(overview.preparation.assignments).toHaveLength(4);
+		expect(overview.todayTasks.some((t) => t.title.includes('PostgreSQL query tuning'))).toBe(
+			false
+		);
+
+		// Urgent interview prep task is never hidden
+		expect(
+			overview.todayTasks.some(
+				(t) => t.linkedEntityType === 'interview' && t.linkedEntityId === iv.id
+			)
+		).toBe(true);
+
+		// Stale skipped-day task stays out of todayTasks and is counted in overdueBacklogCount
+		expect(overview.todayTasks.some((t) => t.title === 'Very old skipped follow-up')).toBe(false);
+		expect(overview.overdueBacklogCount).toBe(1);
+
+		// No duplicate task IDs in plan or overview
+		const ids = overview.todayTasks.map((t) => t.id);
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(planResult.plan.id).toBe(overview.dailyPlan?.id);
+
+		// 4. Tris cannot complete owner practice attempts
+		const trisActor = { ...actor, actorType: 'tris' as const, actorId: 'cred:tris-prep' };
+		await expect(
+			recordPrepAttempt(db, trisActor, {
+				prepItemId: 'CODE-PLAN-01',
+				responseText: 'Tris trying to mark done',
+				revealedAnswer: true,
+				confidence: 5,
+				resultStatus: 'completed',
+				markTaskDone: true
+			})
+		).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+
+		// Owner completes low-confidence attempt -> flags short-interval review, then archives item keeping history
+		const slotAssignment = overview.preparation.assignments.find(
+			(a) => a.item.stableId === 'CODE-PLAN-01'
+		);
+		const attempt = await recordPrepAttempt(db, actor, {
+			prepItemId: 'CODE-PLAN-01',
+			prepAssignmentId: slotAssignment?.id ?? null,
+			responseText: 'Outlined Map insertion order solution manually.',
+			revealedAnswer: true,
+			followUpNotes: 'Re-check capacity=0 boundary case.',
+			resultStatus: 'needs_review',
+			confidence: 2,
+			minutesSpent: 15,
+			markTaskDone: true
+		});
+		expect(attempt.confidence).toBe(2);
+		expect(attempt.resultStatus).toBe('needs_review');
+
+		await setPrepItemArchived(db, actor, 'CODE-PLAN-01', true);
+		const archivedDetail = await getPreparationItemDetail(db, actor.userId, 'CODE-PLAN-01');
+		expect(archivedDetail?.item.isArchived).toBe(true);
+		expect(archivedDetail?.attempts).toHaveLength(1);
+		expect(archivedDetail?.attempts[0].id).toBe(attempt.id);
+
+		// 5. Custom daily prep categories, custom Q&A creation, and 1-click toggle read
+		const {
+			createPrepCategory,
+			createPrepItem,
+			listPrepCategories,
+			togglePrepItemRead,
+			getPracticeSummary
+		} = await import('../../src/lib/server/domain/preparation');
+
+		const customCat = await createPrepCategory(db, actor, {
+			label: 'System Design',
+			defaultMinutes: 12,
+			includeInDaily: true
+		});
+		expect(customCat.slug).toBe('system_design');
+
+		const allCats = await listPrepCategories(db, actor.userId);
+		expect(allCats.some((c) => c.slug === 'system_design' && c.label === 'System Design')).toBe(
+			true
+		);
+
+		const customItem = await createPrepItem(db, actor, {
+			category: 'system_design',
+			prompt: 'How do you shard a multi-tenant ledger cleanly?',
+			suggestedAnswer: 'Partition by tenant key with bounded monotonic sequence per shard.',
+			assignToday: true
+		});
+		expect(customItem.category).toBe('system_design');
+
+		await togglePrepItemRead(db, actor, { prepItemId: customItem.id, read: true });
+		const summary = await getPracticeSummary(db, actor.userId, '30d');
+		expect(summary.byCategory.system_design.practiced).toBe(1);
+
+		await togglePrepItemRead(db, actor, { prepItemId: customItem.id, read: false });
+		const unreadDetail = await getPreparationItemDetail(db, actor.userId, customItem.id);
+		expect(unreadDetail?.item.lastAttemptedAt).toBeNull();
 	});
 });

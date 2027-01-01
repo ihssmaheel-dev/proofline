@@ -24,8 +24,10 @@
 	let newEvidenceCategory = $state('production');
 
 	const d = $derived(data.dashboard);
+	const p = $derived(data.practiceSummary);
 	const maxFunnel = $derived(Math.max(1, ...d.funnel.map((f) => f.count)));
 	const maxWeekly = $derived(Math.max(1, ...d.weeklyTrend.map((w) => w.count)));
+	const maxPractice = $derived(Math.max(1, ...p.weeklyPracticeTrend.map((w) => w.count)));
 
 	const evidenceCategoryOptions: SelectOption[] = [
 		{ value: 'production', label: 'Production Proof' },
@@ -276,6 +278,123 @@
 			</div>
 		</section>
 	</div>
+
+	<!-- Weekly Preparation Practice (Isolated from Application Submissions Funnel) -->
+	<section
+		aria-labelledby="prep-insights-heading"
+		class="overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] shadow-[var(--shadow-sm)]"
+	>
+		<div
+			class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3"
+		>
+			<div>
+				<h2 id="prep-insights-heading" class="text-[13.5px] font-semibold">
+					Preparation Practice Metrics (30d)
+				</h2>
+				<p class="text-[11.5px] text-[var(--text-muted)]">
+					Tracks interview, spoken English &amp; coding practice separately from job application
+					counts
+				</p>
+			</div>
+			<a href="/preparation" class="text-[12.5px] font-medium text-[var(--accent)] hover:underline">
+				Open Preparation ->
+			</a>
+		</div>
+
+		<div class="grid gap-4 p-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+			<div class="space-y-3">
+				<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+					<div
+						class="rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-3 py-2"
+					>
+						<div class="text-[11px] text-[var(--text-muted)]">Attempts (30d)</div>
+						<div class="font-mono text-[17px] font-semibold tabular-nums">{p.totalAttempts}</div>
+					</div>
+					<div
+						class="rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-3 py-2"
+					>
+						<div class="text-[11px] text-[var(--text-muted)]">Items Practiced</div>
+						<div class="font-mono text-[17px] font-semibold tabular-nums">
+							{p.practicedOverallCount} / {p.totalItems}
+						</div>
+					</div>
+					<div
+						class="rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-3 py-2"
+					>
+						<div class="text-[11px] text-[var(--text-muted)]">Avg Confidence</div>
+						<div class="font-mono text-[17px] font-semibold tabular-nums">
+							{p.avgConfidence > 0 ? `${p.avgConfidence}/5` : '—'}
+						</div>
+					</div>
+					<div
+						class="rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-3 py-2"
+					>
+						<div class="text-[11px] text-[var(--text-muted)]">Review Due</div>
+						<div
+							class="font-mono text-[17px] font-semibold tabular-nums {p.dueReviewCount > 0
+								? 'text-[var(--status-warning-fg)]'
+								: ''}"
+						>
+							{p.dueReviewCount}
+						</div>
+					</div>
+				</div>
+
+				<div class="grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-4">
+					{#each
+						[
+							{ key: 'behavioral', label: 'HR / Behavioral' },
+							{ key: 'technical', label: 'Technical' },
+							{ key: 'english', label: 'Spoken English' },
+							{ key: 'coding', label: 'Coding' }
+						] as cat (cat.key)
+					}
+						{const stat = $derived(
+							p.byCategory[cat.key] ?? { itemsTotal: 0, practiced: 0, attempts: 0, needsReview: 0 }
+						)}
+						<div
+							class="rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2.5 py-2"
+						>
+							<div class="text-[11px] text-[var(--text-muted)]">{cat.label}</div>
+							<div class="mt-0.5 font-mono font-semibold tabular-nums">
+								{stat.practiced}/{stat.itemsTotal}
+							</div>
+							<div class="text-[10.5px] text-[var(--text-secondary)]">
+								{stat.attempts} tries · {stat.needsReview} review
+							</div>
+						</div>
+					{/each}
+				</div>
+			</div>
+
+			<div
+				class="rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 p-3"
+			>
+				<div class="mb-2 flex items-center justify-between text-[12px]">
+					<span class="font-semibold text-[var(--text-primary)]">6-Week Practice Volume</span>
+					<span class="text-[11px] text-[var(--text-muted)]">Attempts / week</span>
+				</div>
+				<div class="space-y-1.5">
+					{#each p.weeklyPracticeTrend as week (week.weekStart)}
+						<div class="flex items-center gap-2.5 text-[11.5px]">
+							<span class="w-12 shrink-0 font-mono text-[var(--text-muted)] tabular-nums">
+								{week.label}
+							</span>
+							<div class="h-2 flex-1 overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+								<div
+									class="h-full rounded-full bg-[var(--accent)]"
+									style="width: {Math.round((week.count / maxPractice) * 100)}%;"
+								></div>
+							</div>
+							<span class="w-6 shrink-0 text-right font-mono font-semibold tabular-nums">
+								{week.count}
+							</span>
+						</div>
+					{/each}
+				</div>
+			</div>
+		</div>
+	</section>
 
 	<!-- Geography Breakdown DataTable + Career Evidence -->
 	<div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">

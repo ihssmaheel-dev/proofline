@@ -20,6 +20,15 @@ import {
 	previewJobUpsertBatch
 } from '../domain/jobs';
 import { getTodayOverview } from '../domain/overview';
+import {
+	commitPreparationImport,
+	getPracticeSummary,
+	getPreparationItemDetail,
+	getPreparationToday,
+	listPreparationItems,
+	previewPreparationImport,
+	upsertPreparationAssignments
+} from '../domain/preparation';
 import { createTask, listTasks, updateTask, upsertDailyPlan } from '../domain/tasks';
 import {
 	applicationEventCreateSchema,
@@ -30,6 +39,10 @@ import {
 	jobUpsertCommitSchema,
 	jobUpsertPreviewSchema,
 	markAppliedSchema,
+	prepAssignmentUpsertSchema,
+	prepImportCommitSchema,
+	prepImportPreviewSchema,
+	prepSummaryQuerySchema,
 	taskCreateSchema
 } from '#lib/validation';
 
@@ -398,6 +411,119 @@ export function createProoflineMcpServer(
 				limit: Math.min(50, input.limit ?? 25)
 			})
 		)
+	);
+
+	server.registerTool(
+		'get_preparation_today',
+		{
+			description:
+				'Read-only retrieval of today’s 4 daily preparation slots, assigned tasks, due spaced-review queue, and 7-day practice summary.',
+			inputSchema: z.object({
+				date: z
+					.string()
+					.regex(/^\d{4}-\d{2}-\d{2}$/)
+					.optional()
+			}),
+			annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
+		},
+		wrap('prep:read', async ({ date }) => getPreparationToday(db, actor.userId, date))
+	);
+
+	server.registerTool(
+		'list_preparation_items',
+		{
+			description:
+				'List preparation bank items with category/day/review/archive filters and cursor pagination.',
+			inputSchema: z.object({
+				filters: z
+					.object({
+						category: z.string().trim().min(2).max(40).optional(),
+						needsReview: z.boolean().optional(),
+						dayNumber: z.number().int().min(1).max(365).optional(),
+						includeArchived: z.boolean().optional(),
+						q: z.string().trim().max(120).optional()
+					})
+					.optional(),
+				limit: z.number().int().min(1).max(50).optional(),
+				cursor: z.string().trim().max(300).optional()
+			}),
+			annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
+		},
+		wrap('prep:read', async (input) =>
+			listPreparationItems(db, actor.userId, {
+				category:
+					input.filters?.category && input.filters.category !== 'all'
+						? input.filters.category
+						: undefined,
+				needsReview: input.filters?.needsReview,
+				dayNumber: input.filters?.dayNumber,
+				includeArchived: input.filters?.includeArchived ?? false,
+				q: input.filters?.q,
+				limit: input.limit ?? 20,
+				cursor: input.cursor
+			})
+		)
+	);
+
+	server.registerTool(
+		'get_preparation_item',
+		{
+			description:
+				'Read full preparation item details, version history, append-only attempt history, and linked factual career evidence.',
+			inputSchema: z.object({
+				id: z.string().trim().min(1).max(80)
+			}),
+			annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
+		},
+		wrap('prep:read', async ({ id }) => {
+			const detail = await getPreparationItemDetail(db, actor.userId, id);
+			if (!detail) throw new Error('Preparation item not found.');
+			return detail;
+		})
+	);
+
+	server.registerTool(
+		'get_practice_summary',
+		{
+			description:
+				'Read practice velocity, average confidence, category progress, and review due items over a range without inflating application counts.',
+			inputSchema: prepSummaryQuerySchema,
+			annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
+		},
+		wrap('prep:read', async ({ range }) => getPracticeSummary(db, actor.userId, range))
+	);
+
+	server.registerTool(
+		'preview_preparation_import',
+		{
+			description:
+				'Dry-run validate a versioned JSON preparation bank by stableId, detecting changes while preserving completed attempt history.',
+			inputSchema: prepImportPreviewSchema,
+			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+		},
+		wrap('prep:write', async (input) => previewPreparationImport(db, actorCtx, input))
+	);
+
+	server.registerTool(
+		'commit_preparation_import',
+		{
+			description:
+				'Commit a validated preparation bank preview using previewId, checksum, and optional idempotent operationId.',
+			inputSchema: prepImportCommitSchema,
+			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+		},
+		wrap('prep:write', async (input) => commitPreparationImport(db, actorCtx, input))
+	);
+
+	server.registerTool(
+		'upsert_preparation_assignments',
+		{
+			description:
+				'Assign up to 4 preparation bank stableIds (at most one per category slot) to a daily plan using expectedVersion and idempotent operationId. Cannot mark owner practice done.',
+			inputSchema: prepAssignmentUpsertSchema,
+			annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+		},
+		wrap('prep:write', async (input) => upsertPreparationAssignments(db, actorCtx, input))
 	);
 
 	return server;

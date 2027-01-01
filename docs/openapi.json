@@ -1438,7 +1438,14 @@
 									"linkedEntityType": {
 										"nullable": true,
 										"type": "string",
-										"enum": ["job", "application", "contact", "interview"]
+										"enum": [
+											"job",
+											"application",
+											"contact",
+											"interview",
+											"prep_item",
+											"prep_assignment"
+										]
 									},
 									"linkedEntityId": {
 										"nullable": true,
@@ -1475,6 +1482,11 @@
 										"nullable": true,
 										"type": "string",
 										"maxLength": 160
+									},
+									"operationId": {
+										"type": "string",
+										"minLength": 4,
+										"maxLength": 120
 									}
 								},
 								"required": ["title", "kind", "priority", "reason", "estimatedMinutes"],
@@ -1729,7 +1741,14 @@
 									"linkedEntityType": {
 										"nullable": true,
 										"type": "string",
-										"enum": ["job", "application", "contact", "interview"]
+										"enum": [
+											"job",
+											"application",
+											"contact",
+											"interview",
+											"prep_item",
+											"prep_assignment"
+										]
 									},
 									"linkedEntityId": {
 										"nullable": true,
@@ -1766,6 +1785,11 @@
 										"nullable": true,
 										"type": "string",
 										"maxLength": 160
+									},
+									"operationId": {
+										"type": "string",
+										"minLength": 4,
+										"maxLength": 120
 									}
 								},
 								"required": ["title", "kind", "priority", "reason", "estimatedMinutes"],
@@ -1882,6 +1906,16 @@
 										"nullable": true,
 										"type": "string",
 										"maxLength": 2000
+									},
+									"expectedVersion": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									},
+									"operationId": {
+										"type": "string",
+										"minLength": 4,
+										"maxLength": 120
 									}
 								},
 								"required": ["planDate", "objective", "taskIds", "rationale"],
@@ -2134,6 +2168,446 @@
 				"responses": {
 					"200": {
 						"description": "Audit entries"
+					}
+				}
+			}
+		},
+		"/preparation/today": {
+			"get": {
+				"summary": "Read today’s 4 preparation slots, review due queue, and 7d practice summary",
+				"responses": {
+					"200": {
+						"description": "Read-only daily preparation snapshot"
+					}
+				}
+			}
+		},
+		"/preparation/items": {
+			"get": {
+				"summary": "Cursor-paginated preparation bank items filtered by category, day, review, or search query",
+				"responses": {
+					"200": {
+						"description": "Preparation bank page"
+					}
+				}
+			}
+		},
+		"/preparation/items/{id}": {
+			"get": {
+				"summary": "Get a single preparation item with versions, attempt history, and evidence",
+				"responses": {
+					"200": {
+						"description": "Preparation item detail"
+					},
+					"404": {
+						"description": "Not found"
+					}
+				}
+			}
+		},
+		"/preparation/items/{id}/attempts": {
+			"post": {
+				"summary": "Record an owner-only practice attempt and confidence score",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"prepItemId": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 80
+									},
+									"prepAssignmentId": {
+										"nullable": true,
+										"type": "string",
+										"format": "uuid",
+										"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+									},
+									"responseText": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 12000
+									},
+									"revealedAnswer": {
+										"default": false,
+										"type": "boolean"
+									},
+									"followUpNotes": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 4000
+									},
+									"resultStatus": {
+										"default": "completed",
+										"type": "string",
+										"enum": ["strong", "needs_review", "completed", "passed", "partial", "skipped"]
+									},
+									"confidence": {
+										"default": 4,
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 5
+									},
+									"evidenceId": {
+										"nullable": true,
+										"type": "string",
+										"format": "uuid",
+										"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+									},
+									"evidenceNote": {
+										"nullable": true,
+										"type": "string",
+										"maxLength": 1000
+									},
+									"minutesSpent": {
+										"nullable": true,
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 240
+									},
+									"markTaskDone": {
+										"default": true,
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"prepItemId",
+									"revealedAnswer",
+									"resultStatus",
+									"confidence",
+									"markTaskDone"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Practice attempt recorded"
+					},
+					"403": {
+						"description": "Forbidden for non-owner assistant tokens"
+					}
+				}
+			}
+		},
+		"/preparation/items/{id}/archive": {
+			"post": {
+				"summary": "Archive or restore a preparation item while preserving attempt history",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"archived": {
+										"type": "boolean"
+									},
+									"expectedVersion": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									}
+								},
+								"required": ["archived"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Updated item state"
+					}
+				}
+			}
+		},
+		"/preparation/summary": {
+			"get": {
+				"summary": "Read practice velocity and category breakdown over 7d, 30d, 90d, or all time",
+				"responses": {
+					"200": {
+						"description": "Practice summary"
+					}
+				}
+			}
+		},
+		"/preparation/import/preview": {
+			"post": {
+				"summary": "Dry-run validate a JSON preparation bank before commit",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"sourceName": {
+										"default": "interview-bank.json",
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 200
+									},
+									"bank": {
+										"type": "object",
+										"properties": {
+											"schemaVersion": {
+												"type": "integer",
+												"minimum": 1,
+												"maximum": 10
+											},
+											"scope": {
+												"type": "string",
+												"maxLength": 1000
+											},
+											"guidance": {
+												"type": "string",
+												"maxLength": 4000
+											},
+											"days": {
+												"minItems": 1,
+												"maxItems": 365,
+												"type": "array",
+												"items": {
+													"type": "object",
+													"properties": {
+														"day": {
+															"type": "integer",
+															"minimum": 1,
+															"maximum": 365
+														},
+														"theme": {
+															"type": "string",
+															"minLength": 1,
+															"maxLength": 160
+														},
+														"interview": {
+															"minItems": 1,
+															"maxItems": 10,
+															"type": "array",
+															"items": {
+																"type": "object",
+																"properties": {
+																	"id": {
+																		"type": "string",
+																		"minLength": 2,
+																		"maxLength": 40
+																	},
+																	"category": {
+																		"type": "string",
+																		"enum": ["behavioral", "technical"]
+																	},
+																	"question": {
+																		"type": "string",
+																		"minLength": 3,
+																		"maxLength": 2000
+																	},
+																	"suggestedAnswer": {
+																		"type": "string",
+																		"minLength": 1,
+																		"maxLength": 8000
+																	},
+																	"followUp": {
+																		"nullable": true,
+																		"type": "string",
+																		"maxLength": 1000
+																	}
+																},
+																"required": ["id", "category", "question", "suggestedAnswer"],
+																"additionalProperties": false
+															}
+														},
+														"english": {
+															"type": "object",
+															"properties": {
+																"id": {
+																	"type": "string",
+																	"minLength": 2,
+																	"maxLength": 40
+																},
+																"minutes": {
+																	"type": "integer",
+																	"minimum": 1,
+																	"maximum": 120
+																},
+																"task": {
+																	"type": "string",
+																	"minLength": 3,
+																	"maxLength": 2000
+																},
+																"completion": {
+																	"type": "string",
+																	"minLength": 1,
+																	"maxLength": 2000
+																}
+															},
+															"required": ["id", "minutes", "task", "completion"],
+															"additionalProperties": false
+														},
+														"coding": {
+															"type": "object",
+															"properties": {
+																"id": {
+																	"type": "string",
+																	"minLength": 2,
+																	"maxLength": 40
+																},
+																"minutes": {
+																	"type": "integer",
+																	"minimum": 1,
+																	"maximum": 180
+																},
+																"language": {
+																	"type": "string",
+																	"minLength": 1,
+																	"maxLength": 60
+																},
+																"prompt": {
+																	"type": "string",
+																	"minLength": 3,
+																	"maxLength": 4000
+																},
+																"examples": {
+																	"type": "string",
+																	"minLength": 1,
+																	"maxLength": 2000
+																},
+																"rule": {
+																	"type": "string",
+																	"minLength": 1,
+																	"maxLength": 2000
+																}
+															},
+															"required": [
+																"id",
+																"minutes",
+																"language",
+																"prompt",
+																"examples",
+																"rule"
+															],
+															"additionalProperties": false
+														}
+													},
+													"required": ["day", "theme", "interview", "english", "coding"],
+													"additionalProperties": false
+												}
+											}
+										},
+										"required": ["schemaVersion", "days"],
+										"additionalProperties": false
+									}
+								},
+								"required": ["sourceName", "bank"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Expiring preview with checksum and diffs"
+					}
+				}
+			}
+		},
+		"/preparation/import/commit": {
+			"post": {
+				"summary": "Commit a previewed JSON preparation bank transactionally",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"previewId": {
+										"type": "string",
+										"format": "uuid",
+										"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+									},
+									"checksum": {
+										"type": "string",
+										"minLength": 16,
+										"maxLength": 128
+									},
+									"backupConfirmed": {
+										"default": true,
+										"type": "boolean"
+									},
+									"operationId": {
+										"type": "string",
+										"minLength": 4,
+										"maxLength": 120
+									}
+								},
+								"required": ["previewId", "checksum", "backupConfirmed"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Committed preparation bank counts"
+					},
+					"409": {
+						"description": "Preview expired or checksum mismatch"
+					}
+				}
+			}
+		},
+		"/preparation/assignments/upsert": {
+			"post": {
+				"summary": "Assign up to 4 preparation slots (1 per category) to a daily plan with expectedVersion and operationId",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"date": {
+										"type": "string"
+									},
+									"stableIds": {
+										"minItems": 1,
+										"maxItems": 12,
+										"type": "array",
+										"items": {
+											"type": "string",
+											"minLength": 2,
+											"maxLength": 40
+										}
+									},
+									"operationId": {
+										"type": "string",
+										"minLength": 4,
+										"maxLength": 120
+									},
+									"expectedVersion": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									}
+								},
+								"required": ["date", "stableIds", "operationId"],
+								"additionalProperties": false
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Updated daily preparation snapshot"
+					},
+					"409": {
+						"description": "Daily plan version conflict or idempotency mismatch"
 					}
 				}
 			}

@@ -236,6 +236,118 @@ test('full workspace workflows: Today, Opportunities, Applications, Contacts, In
 	await expect(page.getByText(/Import run committed cleanly/)).toBeVisible();
 	await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'full-import-1440-light.png') });
 
+	// 6a. Preparation Bank JSON dry-run preview & commit, Today 4-slot render, /preparation interactive flow, /insights & /settings scopes
+	const fictionalBank = {
+		schemaVersion: 1,
+		scope: 'Fictional E2E 4-slot bank',
+		days: [
+			{
+				day: 1,
+				theme: 'Service Reliability',
+				interview: [
+					{
+						id: 'HR-E2E-01',
+						category: 'behavioral',
+						question: 'Describe handling conflicting priorities before a major release.',
+						suggestedAnswer: 'Prioritized blast radius and communicated trade-offs early.',
+						followUp: 'What would you adjust next release?'
+					},
+					{
+						id: 'TECH-E2E-01',
+						category: 'technical',
+						question: 'How do you make retried background jobs idempotent?',
+						suggestedAnswer: 'Persist deterministic operation keys with unique constraints.',
+						followUp: 'How do you handle payload mismatches?'
+					}
+				],
+				english: {
+					id: 'EN-E2E-01',
+					minutes: 8,
+					task: 'Summarize an outage recovery clearly in 90 seconds.',
+					completion: 'Use clear signposting transitions without filler words.'
+				},
+				coding: {
+					id: 'CODE-E2E-01',
+					minutes: 15,
+					language: 'TypeScript',
+					prompt: 'Deduplicate sorted intervals in one pass.',
+					examples: '[[1,3],[2,6]] -> [[1,6]]',
+					rule: 'Compare current interval end against next interval start.'
+				}
+			}
+		]
+	};
+
+	await page.locator('#prep-bank-file').setInputFiles({
+		name: 'fictional-prep-bank.json',
+		mimeType: 'application/json',
+		buffer: Buffer.from(JSON.stringify(fictionalBank), 'utf8')
+	});
+	await page.getByRole('button', { name: 'Preview preparation bank' }).click();
+	await expect(page.getByText('fictional-prep-bank.json')).toBeVisible();
+	await expect(page.getByText(/\+4 new/)).toBeVisible();
+	await page.getByLabel(/I verified a current backup and want to commit/i).check();
+	await page.getByRole('button', { name: 'Commit bank import' }).click();
+	await expect(page.getByText(/Preparation bank committed cleanly/)).toBeVisible();
+
+	await page.goto('/today');
+	await waitHydrated(page);
+	await expect(page.getByRole('heading', { name: 'Preparation' })).toBeVisible();
+	await expect(
+		page.getByText('Describe handling conflicting priorities before a major release.')
+	).toBeVisible();
+	await expect(page.getByText(/PostgreSQL query tuning/)).toHaveCount(0);
+
+	// Navigate from Today into /preparation with HR-E2E-01 expanded cleanly
+	await page
+		.getByRole('link', { name: /Describe handling conflicting priorities/i })
+		.first()
+		.click();
+	await expect(page).toHaveURL(/\/preparation\?item=HR-E2E-01/);
+	await waitHydrated(page);
+	await expect(
+		page.getByText('Prioritized blast radius and communicated trade-offs early.')
+	).toBeVisible();
+
+	// 1-click mark as read right from the answer bar
+	await page.getByRole('button', { name: 'I read this' }).click();
+	await expect(page.getByText(/Marked as read/)).toBeVisible();
+
+	// Add a custom daily preparation category and add a custom Q&A inside it
+	await page.getByRole('button', { name: 'Add category' }).click();
+	await page.getByLabel(/Category name/i).fill('System Design');
+	await page.getByRole('button', { name: 'Create category' }).click();
+	await expect(
+		page.getByRole('navigation', { name: 'Preparation categories' }).getByRole('link', {
+			name: 'System Design'
+		})
+	).toBeVisible();
+
+	await page.getByRole('button', { name: /Add Q&A/i }).click();
+	await page.getByLabel('Preparation category').click();
+	await page.getByRole('option', { name: 'System Design' }).click();
+	await page.getByLabel(/Question \/ Prompt/i).fill('Design an idempotent webhook relay.');
+	await page
+		.getByLabel(/Answer \/ Key Notes/i)
+		.fill('Deduplicate with unique event key before downstream enqueue.');
+	await page.getByRole('button', { name: /Save Q&A/i }).click();
+	await expect(page.getByText('Design an idempotent webhook relay.')).toBeVisible();
+
+	await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'full-preparation-1440-light.png') });
+	const axePrep = await new AxeBuilder({ page }).analyze();
+	expect(axePrep.violations).toEqual([]);
+
+	await page.goto('/insights');
+	await waitHydrated(page);
+	await expect(
+		page.getByRole('heading', { name: 'Preparation Practice Metrics (30d)' })
+	).toBeVisible();
+
+	await page.goto('/settings');
+	await waitHydrated(page);
+	await expect(page.getByText('prep:read', { exact: true })).toBeVisible();
+	await expect(page.getByText('prep:write', { exact: true })).toBeVisible();
+
 	// 6b. PWA manifest & service worker endpoints serve cleanly without trapping private APIs
 	const manifestRes = await page.request.get('/manifest.webmanifest');
 	expect(manifestRes.status()).toBe(200);
@@ -284,6 +396,20 @@ test('full workspace workflows: Today, Opportunities, Applications, Contacts, In
 		false
 	);
 	await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'full-settings-390-light.png') });
+
+	// Mobile /preparation simplified reading list + expand answer + zero overflow + Axe check
+	await page.goto('/preparation');
+	await waitHydrated(page);
+	await page
+		.getByRole('button', { name: /View answer/i })
+		.first()
+		.click();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
+		false
+	);
+	await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'full-preparation-390-light.png') });
+	const axePrepMobile = await new AxeBuilder({ page }).analyze();
+	expect(axePrepMobile.violations).toEqual([]);
 });
 
 test('realistic scale & stress check: 350+ applications, 180+ jobs, 500+ email events paginate and render cleanly', async ({

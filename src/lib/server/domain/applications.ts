@@ -224,7 +224,7 @@ export async function markJobAsApplied(
 			})
 			.onConflictDoNothing();
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,
@@ -310,7 +310,7 @@ export async function createStandaloneApplication(
 			createdAt: nowIso
 		});
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,
@@ -622,7 +622,7 @@ export async function updateApplicationStatus(
 				);
 		}
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,
@@ -701,7 +701,7 @@ export async function addApplicationEvent(
 			})
 			.where(and(eq(applications.id, applicationId), eq(applications.userId, actor.userId)));
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,
@@ -753,7 +753,7 @@ export async function updateApplicationNotes(
 			})
 			.where(and(eq(applications.id, applicationId), eq(applications.userId, actor.userId)));
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,

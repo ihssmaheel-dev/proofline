@@ -18,6 +18,7 @@ import { checkRateLimit } from '#lib/server/audit/rate-limit';
 import { timingSafeEqualStrings, verifyPasscode } from '#lib/server/auth/crypto';
 import {
 	beginOAuthAuthorization,
+	OAUTH_TX_COOKIE_NAME,
 	sanitizeRelativeRedirect,
 	type OAuthProviderKind
 } from '#lib/server/auth/oauth';
@@ -128,7 +129,7 @@ export const actions: Actions = {
 			redirectTo
 		);
 
-		cookies.set('cs_oauth_tx', state, {
+		cookies.set(OAUTH_TX_COOKIE_NAME, state, {
 			path: '/login/callback',
 			httpOnly: true,
 			sameSite: 'lax',

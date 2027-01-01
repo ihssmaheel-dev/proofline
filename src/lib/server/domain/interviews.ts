@@ -131,7 +131,7 @@ export async function createInterview(
 			})
 			.onConflictDoNothing();
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,
@@ -202,7 +202,7 @@ export async function updateInterview(
 				);
 		}
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,

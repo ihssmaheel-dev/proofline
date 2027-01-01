@@ -86,7 +86,7 @@ export async function createOffer(
 			createdAt: nowIso
 		});
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,
@@ -218,7 +218,7 @@ export async function updateOffer(
 			}
 		}
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,

@@ -8,6 +8,20 @@
 			"when": 1798720555770,
 			"tag": "0000_same_angel",
 			"breakpoints": true
+		},
+		{
+			"idx": 1,
+			"version": "6",
+			"when": 1798826155236,
+			"tag": "0001_minor_winter_soldier",
+			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "6",
+			"when": 1798828227030,
+			"tag": "0002_last_wasp",
+			"breakpoints": true
 		}
 	]
 }

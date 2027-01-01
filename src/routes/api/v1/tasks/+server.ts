@@ -1,5 +1,10 @@
 import { json } from '@sveltejs/kit';
-import { apiErrorResponse, readJsonBody, requireApiAuth } from '#lib/server/api/http';
+import {
+	apiErrorResponse,
+	readJsonBody,
+	requireApiAuth,
+	runWithIdempotency
+} from '#lib/server/api/http';
 import { db } from '#lib/server/db';
 import type { TaskStatus } from '#lib/server/db/schema';
 import { createTask, listTasks } from '#lib/server/domain/tasks';
@@ -27,17 +32,19 @@ export const POST: RequestHandler = async (event) => {
 		const actor = await requireApiAuth(event, 'tasks:write', { isWrite: true });
 		const raw = await readJsonBody(event);
 		const parsed = taskCreateSchema.parse(raw);
-		const created = await createTask(
-			db,
-			{
-				userId: actor.userId,
-				actorType: actor.actorType,
-				actorId: actor.actorId,
-				requestId: event.locals.requestId
-			},
-			parsed
-		);
-		return json(created, { status: 201 });
+		return await runWithIdempotency(event, actor.userId, 'api:tasks:create', parsed, async () => {
+			const created = await createTask(
+				db,
+				{
+					userId: actor.userId,
+					actorType: actor.actorType,
+					actorId: actor.actorId,
+					requestId: event.locals.requestId
+				},
+				parsed
+			);
+			return { status: 201, body: created };
+		});
 	} catch (err) {
 		return apiErrorResponse(err, event.locals.requestId);
 	}

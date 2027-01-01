@@ -34,6 +34,23 @@ pnpm run import:sheet -- path/to/authorized-export.xlsx
 pnpm run import:sheet -- path/to/authorized-export.xlsx --commit
 ```
 
+## Preparation Bank Import (JSON)
+
+Owner interview, spoken English, and coding practice banks can be previewed and committed via:
+
+1. **Web UI**: **Settings -> Import & Reconciliation** (`/settings/import`) -> **Interview & Coding Preparation Bank** upload card (`Preview preparation bank` -> verify counts and modified `stableId`s -> confirm backup -> `Commit bank import`).
+2. **CLI**: Keep private JSON files under `private-data/` (gitignored):
+
+```bash
+# Dry-run preview
+pnpm run import:prep -- private-data/Career_Studio_Interview_Bank.json
+
+# Commit after reviewing preview
+pnpm run import:prep -- private-data/Career_Studio_Interview_Bank.json --commit
+```
+
+Re-importing identical items reports `0` created / `0` updated without duplication; edited items create a new `prep_item_versions` revision while preserving all historical `prep_attempts` untouched. Workspace JSON backups (`schemaVersion: "1.1"`) include all preparation bank tables.
+
 ## Exporting & Backups
 
 - **Full JSON workspace snapshot**: `GET /api/v1/export?format=json` (or **Download full JSON backup** in `/settings`).

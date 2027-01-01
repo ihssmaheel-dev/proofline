@@ -4,6 +4,17 @@ import type { DbClient } from '../db/client';
 import { oauthStates } from '../db/schema';
 import { pkceChallengeS256, randomToken } from './crypto';
 
+export const OAUTH_TX_COOKIE_NAME = 'cs_oauth_tx';
+export const ALLOWED_ID_TOKEN_ALGS = [
+	'RS256',
+	'RS384',
+	'RS512',
+	'ES256',
+	'ES384',
+	'ES512',
+	'PS256'
+];
+
 export type OAuthProviderKind = 'github' | 'google' | 'oidc';
 
 export interface OAuthConfig {
@@ -50,7 +61,8 @@ async function resolveEndpoints(config: OAuthConfig): Promise<ProviderEndpoints>
 	if (!config.issuerUrl) {
 		throw new Error('OAUTH_ISSUER_URL is required when OAUTH_PROVIDER=oidc');
 	}
-	const discoveryUrl = `${config.issuerUrl.replace(/\/$/, '')}/.well-known/openid-configuration`;
+	const expectedIssuer = config.issuerUrl.replace(/\/$/, '');
+	const discoveryUrl = `${expectedIssuer}/.well-known/openid-configuration`;
 	const res = await fetch(discoveryUrl);
 	if (!res.ok) {
 		throw new Error(`OIDC discovery failed with status ${res.status}`);
@@ -62,6 +74,9 @@ async function resolveEndpoints(config: OAuthConfig): Promise<ProviderEndpoints>
 		jwks_uri?: string;
 		issuer: string;
 	};
+	if (!doc.issuer || doc.issuer.replace(/\/$/, '') !== expectedIssuer) {
+		throw new Error('OIDC discovery issuer mismatch.');
+	}
 	return {
 		authorizationEndpoint: doc.authorization_endpoint,
 		tokenEndpoint: doc.token_endpoint,
@@ -224,7 +239,9 @@ export async function completeOAuthCallback(
 		const jwks = createRemoteJWKSet(new URL(endpoints.jwksUri));
 		const verified = await jwtVerify(tokens.id_token, jwks, {
 			issuer: endpoints.issuer,
-			audience: config.clientId
+			audience: config.clientId,
+			algorithms: ALLOWED_ID_TOKEN_ALGS,
+			requiredClaims: ['sub', 'exp', 'iss', 'aud', 'nonce']
 		});
 		if (verified.payload.nonce !== saved.nonce) {
 			throw new Error('OIDC nonce verification failed.');

@@ -4,13 +4,17 @@ import { addDaysToIsoDate, formatDateInZone } from '#lib/server/domain/dates';
 import { DomainError } from '#lib/server/domain/errors';
 import { getUserPreferences } from '#lib/server/domain/insights';
 import { getTodayOverview } from '#lib/server/domain/overview';
-import { createTask, updateTask } from '#lib/server/domain/tasks';
+import { togglePrepItemRead } from '#lib/server/domain/preparation';
+import { createTask, ensureDeterministicDailyPlan, updateTask } from '#lib/server/domain/tasks';
 import { numField, optStrField, strField } from '#lib/utils/form';
 import { taskCreateSchema } from '#lib/validation';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const actor = locals.actor!;
+	if (actor.actorType === 'owner') {
+		await ensureDeterministicDailyPlan(db, actor.userId);
+	}
 	const overview = await getTodayOverview(db, actor.userId);
 	return { overview };
 };
@@ -115,5 +119,36 @@ export const actions: Actions = {
 			parsed.data
 		);
 		return { success: true };
+	},
+
+	togglePrepRead: async ({ request, locals }) => {
+		const actor = locals.actor!;
+		if (actor.actorType !== 'owner') {
+			return fail(403, { error: 'Only the workspace owner may update preparation progress.' });
+		}
+		const formData = await request.formData();
+		const prepItemId = strField(formData, 'prepItemId');
+		const prepAssignmentId = optStrField(formData, 'prepAssignmentId');
+		const read = strField(formData, 'read') === 'true';
+		if (!prepItemId) return fail(400, { error: 'Missing preparation item ID.' });
+
+		try {
+			await togglePrepItemRead(
+				db,
+				{
+					userId: actor.userId,
+					actorType: actor.actorType,
+					actorId: actor.actorId,
+					requestId: locals.requestId
+				},
+				{ prepItemId, prepAssignmentId, read }
+			);
+			return { success: true };
+		} catch (err) {
+			if (err instanceof DomainError) {
+				return fail(err.status, { error: err.message });
+			}
+			throw err;
+		}
 	}
 };

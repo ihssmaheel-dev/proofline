@@ -411,7 +411,7 @@ export async function createJob(
 			scoredAt: now
 		});
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,
@@ -654,7 +654,7 @@ export async function updateJob(
 			scoredAt: now
 		});
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,
@@ -707,7 +707,7 @@ export async function archiveJob(
 			})
 			.where(and(eq(jobs.id, jobId), eq(jobs.userId, actor.userId)));
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,
@@ -772,7 +772,7 @@ export async function restoreJob(
 			})
 			.where(and(eq(jobs.id, jobId), eq(jobs.userId, actor.userId)));
 
-		await writeAuditLog(tx as unknown as DbClient, {
+		await writeAuditLog(tx, {
 			userId: actor.userId,
 			actorType: actor.actorType,
 			actorId: actor.actorId,
@@ -815,7 +815,7 @@ export async function bulkUpdateJobStage(
 				})
 				.where(and(eq(jobs.id, row.id), eq(jobs.userId, actor.userId)));
 
-			await writeAuditLog(tx as unknown as DbClient, {
+			await writeAuditLog(tx, {
 				userId: actor.userId,
 				actorType: actor.actorType,
 				actorId: actor.actorId,

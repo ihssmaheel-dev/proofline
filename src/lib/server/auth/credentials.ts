@@ -141,6 +141,8 @@ export async function resolveBearerCredentialActor(
 	};
 }
 
+const ALLOWED_MCP_JWT_ALGS = ['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512', 'PS256'];
+
 export interface McpOAuthVerificationConfig {
 	issuer?: string;
 	jwksUri?: string;
@@ -155,38 +157,52 @@ export async function verifyMcpOAuthToken(
 	token: string,
 	config: McpOAuthVerificationConfig
 ): Promise<App.Locals['actor']> {
+	if (!token || !config.issuer || !config.resourceUrl) return null;
+	if (!config.allowedSubject && !config.allowedEmail) return null;
+
 	let jwks: ReturnType<typeof createRemoteJWKSet> | ReturnType<typeof createLocalJWKSet>;
 
 	if (config.testJwksJson) {
 		const parsed = JSON.parse(config.testJwksJson) as JSONWebKeySet;
 		jwks = createLocalJWKSet(parsed);
 	} else if (config.jwksUri) {
-		jwks = createRemoteJWKSet(new URL(config.jwksUri));
+		const jwksUrl = new URL(config.jwksUri);
+		const isLocalDev = jwksUrl.hostname === '127.0.0.1' || jwksUrl.hostname === 'localhost';
+		if (jwksUrl.protocol !== 'https:' && !isLocalDev) {
+			return null;
+		}
+		jwks = createRemoteJWKSet(jwksUrl);
 	} else {
 		return null;
 	}
 
-	if (!config.issuer) return null;
-
 	const { payload } = await jwtVerify(token, jwks, {
 		issuer: config.issuer,
-		audience: config.resourceUrl
+		audience: config.resourceUrl,
+		algorithms: ALLOWED_MCP_JWT_ALGS,
+		requiredClaims: ['sub', 'exp', 'iss', 'aud']
 	});
 
-	const sub = String(payload.sub ?? '');
-	const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : undefined;
+	if (typeof payload.exp !== 'number') return null;
+
+	const sub = typeof payload.sub === 'string' ? payload.sub.trim() : '';
+	const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : undefined;
 
 	if (!sub) return null;
 	if (config.allowedSubject && sub !== config.allowedSubject) return null;
 	if (config.allowedEmail) {
-		if (payload.email_verified === false) return null;
-		if (email !== config.allowedEmail.toLowerCase()) return null;
+		if (payload.email_verified !== true) return null;
+		if (email !== config.allowedEmail.trim().toLowerCase()) return null;
 	}
-	if (!config.allowedSubject && !config.allowedEmail) return null;
 
 	const ownerRows = await db.select().from(users).limit(1);
 	const owner = ownerRows[0];
 	if (!owner) return null;
+
+	// If owner account is bound to this same external OAuth issuer, subject must match the persisted owner subject.
+	if (owner.issuer !== 'local' && owner.issuer === config.issuer && owner.subject !== sub) {
+		return null;
+	}
 
 	const rawScopeStr =
 		typeof payload.scope === 'string'

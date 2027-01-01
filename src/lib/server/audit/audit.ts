@@ -1,7 +1,10 @@
+import crypto from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
-import type { DbClient } from '../db/client';
+import type { DbExecutor } from '../db/client';
 import { auditLog, idempotencyKeys, type ActorType } from '../db/schema';
 import { redactValue } from './logger';
+
+type DbLike = DbExecutor;
 
 export interface AuditEntryInput {
 	userId: string;
@@ -18,7 +21,7 @@ export interface AuditEntryInput {
 	result?: 'ok' | 'conflict' | 'rejected' | 'error';
 }
 
-export async function writeAuditLog(db: DbClient, input: AuditEntryInput): Promise<string> {
+export async function writeAuditLog(db: DbLike, input: AuditEntryInput): Promise<string> {
 	const id = crypto.randomUUID();
 	await db.insert(auditLog).values({
 		id,
@@ -40,7 +43,7 @@ export async function writeAuditLog(db: DbClient, input: AuditEntryInput): Promi
 }
 
 export async function listAuditEntries(
-	db: DbClient,
+	db: DbLike,
 	userId: string,
 	options: { entityType?: string; entityId?: string; limit?: number } = {}
 ) {
@@ -58,7 +61,7 @@ export async function listAuditEntries(
 }
 
 export async function findIdempotencyRecord(
-	db: DbClient,
+	db: DbLike,
 	userId: string,
 	routeKey: string,
 	idempotencyKey: string
@@ -78,7 +81,7 @@ export async function findIdempotencyRecord(
 }
 
 export async function saveIdempotencyRecord(
-	db: DbClient,
+	db: DbLike,
 	params: {
 		userId: string;
 		routeKey: string;
@@ -101,4 +104,11 @@ export async function saveIdempotencyRecord(
 			expiresAt
 		})
 		.onConflictDoNothing();
+}
+
+export function hashRequestPayload(payload: unknown): string {
+	return crypto
+		.createHash('sha256')
+		.update(JSON.stringify(payload ?? {}))
+		.digest('hex');
 }

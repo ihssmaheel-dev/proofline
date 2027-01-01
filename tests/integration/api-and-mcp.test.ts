@@ -13,7 +13,7 @@ import {
 } from '../../src/lib/server/auth/credentials';
 import { checkRateLimit } from '../../src/lib/server/audit/rate-limit';
 import { redactValue } from '../../src/lib/server/audit/logger';
-import { apiCredentials, jobs, users } from '../../src/lib/server/db/schema';
+import { apiCredentials, dailyPlans, jobs, tasks, users } from '../../src/lib/server/db/schema';
 
 const dbHolder = vi.hoisted(() => ({
 	current: null as DbClient | null
@@ -57,7 +57,9 @@ import {
 	POST as createAppHandler
 } from '../../src/routes/api/v1/applications/+server';
 import { GET as getAuditHandler } from '../../src/routes/api/v1/audit/+server';
-import { sanitizeRelativeRedirect } from '../../src/lib/server/auth/oauth';
+import { GET as getOverviewHandler } from '../../src/routes/api/v1/overview/+server';
+import { GET as getDailyPlansHandler } from '../../src/routes/api/v1/daily-plans/+server';
+import { OAUTH_TX_COOKIE_NAME, sanitizeRelativeRedirect } from '../../src/lib/server/auth/oauth';
 import { POST as mcpPostHandler } from '../../src/routes/mcp/+server';
 import { GET as resourceMetadataHandler } from '../../src/routes/.well-known/oauth-protected-resource/mcp/+server';
 
@@ -475,6 +477,7 @@ describe('RFC 9728 metadata, RS256 OAuth 2.1 verification, and Remote MCP transp
 
 		const validJwt = await new SignJWT({
 			email: ownerEmail,
+			email_verified: true,
 			scope: 'overview:read jobs:read jobs:write applications:write tasks:write'
 		})
 			.setProtectedHeader({ alg: 'RS256', kid: 'test-key-1' })
@@ -684,5 +687,474 @@ describe('RFC 9728 metadata, RS256 OAuth 2.1 verification, and Remote MCP transp
 		};
 		expect(forbiddenRpc.result?.isError).toBe(true);
 		expect(forbiddenRpc.result?.content[0]?.text).toContain('audit:read');
+	});
+
+	it('read-only overview, daily-plans GET, and MCP get_career_overview create zero tasks or plans, and rejects weak JWTs', async () => {
+		expect(OAUTH_TX_COOKIE_NAME).toBe('cs_oauth_tx');
+
+		const issued = await createApiCredential(db, {
+			userId: ownerId,
+			name: 'ReadOnlyAgent',
+			scopes: ['overview:read', 'tasks:read']
+		});
+		const readActor = await resolveBearerCredentialActor(db, issued.rawToken);
+		expect(readActor).not.toBeNull();
+
+		const overviewRes = await getOverviewHandler(
+			makeEvent({ url: 'https://studio.example.test/api/v1/overview', actor: readActor }) as never
+		);
+		expect(overviewRes.status).toBe(200);
+		const overviewJson = (await overviewRes.json()) as {
+			dailyPlan: unknown;
+			todayTasks: unknown[];
+		};
+		expect(overviewJson.dailyPlan).toBeNull();
+
+		const dailyPlansRes = await getDailyPlansHandler(
+			makeEvent({
+				url: 'https://studio.example.test/api/v1/daily-plans',
+				actor: readActor
+			}) as never
+		);
+		expect(dailyPlansRes.status).toBe(200);
+		const dailyPlansJson = (await dailyPlansRes.json()) as { plan: unknown; tasks: unknown[] };
+		expect(dailyPlansJson.plan).toBeNull();
+
+		const mcpRes = await mcpPostHandler(
+			makeEvent({
+				url: 'https://studio.example.test/mcp',
+				method: 'POST',
+				headers: {
+					accept: 'application/json, text/event-stream',
+					'content-type': 'application/json'
+				},
+				actor: {
+					userId: ownerId,
+					email: ownerEmail,
+					name: ownerName,
+					actorType: 'tris',
+					actorId: 'mcp:readonly',
+					scopes: ['overview:read']
+				},
+				body: {
+					jsonrpc: '2.0',
+					id: 1,
+					method: 'tools/call',
+					params: { name: 'get_career_overview', arguments: {} }
+				}
+			}) as never
+		);
+		expect(mcpRes.status).toBe(200);
+
+		expect(await db.select().from(tasks)).toHaveLength(0);
+		expect(await db.select().from(dailyPlans)).toHaveLength(0);
+
+		// Reject OAuth JWT lacking exp claim, omitted email_verified, and disallowed HS256 alg
+		const { publicKey, privateKey } = await generateKeyPair('RS256');
+		const publicJwk = await exportJWK(publicKey);
+		publicJwk.kid = 'k-neg';
+		publicJwk.use = 'sig';
+		publicJwk.alg = 'RS256';
+		const jwksJson = JSON.stringify({ keys: [publicJwk] });
+		const issuer = 'https://auth.example.test';
+		const resourceUrl = 'https://studio.example.test/mcp';
+
+		const noExpJwt = await new SignJWT({
+			email: ownerEmail,
+			email_verified: true,
+			scope: 'overview:read'
+		})
+			.setProtectedHeader({ alg: 'RS256', kid: 'k-neg' })
+			.setIssuer(issuer)
+			.setAudience(resourceUrl)
+			.setSubject('connector-tris-01')
+			.sign(privateKey);
+		await expect(
+			verifyMcpOAuthToken(db, noExpJwt, {
+				issuer,
+				resourceUrl,
+				allowedSubject: 'connector-tris-01',
+				allowedEmail: ownerEmail,
+				testJwksJson: jwksJson
+			})
+		).rejects.toThrow();
+
+		const omittedVerifiedJwt = await new SignJWT({ email: ownerEmail, scope: 'overview:read' })
+			.setProtectedHeader({ alg: 'RS256', kid: 'k-neg' })
+			.setIssuer(issuer)
+			.setAudience(resourceUrl)
+			.setSubject('connector-tris-01')
+			.setExpirationTime('10m')
+			.sign(privateKey);
+		const verifiedMissingActor = await verifyMcpOAuthToken(db, omittedVerifiedJwt, {
+			issuer,
+			resourceUrl,
+			allowedEmail: ownerEmail,
+			testJwksJson: jwksJson
+		});
+		expect(verifiedMissingActor).toBeNull();
+
+		const hsJwt = await new SignJWT({
+			email: ownerEmail,
+			email_verified: true,
+			scope: 'overview:read'
+		})
+			.setProtectedHeader({ alg: 'HS256' })
+			.setIssuer(issuer)
+			.setAudience(resourceUrl)
+			.setSubject('connector-tris-01')
+			.setExpirationTime('10m')
+			.sign(new TextEncoder().encode('weak-symmetric-secret-0123456789abcdef'));
+		await expect(
+			verifyMcpOAuthToken(db, hsJwt, {
+				issuer,
+				resourceUrl,
+				allowedSubject: 'connector-tris-01',
+				testJwksJson: jwksJson
+			})
+		).rejects.toThrow();
+	});
+
+	it('enforces prep:read and prep:write scopes, cursor pagination, tenant isolation, and owner-only completion across REST and MCP', async () => {
+		const { GET: getPrepToday } = await import('../../src/routes/api/v1/preparation/today/+server');
+		const { GET: listPrepItems } =
+			await import('../../src/routes/api/v1/preparation/items/+server');
+		const { GET: getPrepItem } =
+			await import('../../src/routes/api/v1/preparation/items/[id]/+server');
+		const { POST: postPrepAttempt } =
+			await import('../../src/routes/api/v1/preparation/items/[id]/attempts/+server');
+		const { POST: postPrepArchive } =
+			await import('../../src/routes/api/v1/preparation/items/[id]/archive/+server');
+		const { POST: postPrepPreview } =
+			await import('../../src/routes/api/v1/preparation/import/preview/+server');
+		const { buildProtectedResourceMetadata } =
+			await import('../../src/lib/server/integrations/mcp-server');
+
+		const meta = buildProtectedResourceMetadata('https://studio.example.test');
+		expect(meta.scopes_supported).toContain('prep:read');
+		expect(meta.scopes_supported).toContain('prep:write');
+
+		const readOnlyActor = {
+			userId: ownerId,
+			email: ownerEmail,
+			name: ownerName,
+			actorType: 'tris' as const,
+			actorId: 'mcp:prep-read',
+			scopes: ['prep:read']
+		};
+
+		// 1. Read-only endpoints create zero daily_plans or tasks
+		const todayBefore = await getPrepToday(
+			makeEvent({
+				url: 'https://studio.example.test/api/v1/preparation/today',
+				actor: readOnlyActor
+			}) as never
+		);
+		expect(todayBefore.status).toBe(200);
+		expect(await db.select().from(dailyPlans)).toHaveLength(0);
+		expect(await db.select().from(tasks)).toHaveLength(0);
+
+		// 2. Missing prep:write rejects bank preview via REST and MCP
+		const deniedPreview = await postPrepPreview(
+			makeEvent({
+				url: 'https://studio.example.test/api/v1/preparation/import/preview',
+				method: 'POST',
+				actor: readOnlyActor,
+				body: { sourceName: 'denied.json', bank: { schemaVersion: 1, days: [] } }
+			}) as never
+		);
+		expect(deniedPreview.status).toBe(403);
+
+		// 3. Full prep:read + prep:write Tris MCP flow imports fictional bank and assigns slots (without completion tool)
+		const writeActor = {
+			userId: ownerId,
+			email: ownerEmail,
+			name: ownerName,
+			actorType: 'tris' as const,
+			actorId: 'mcp:prep-writer',
+			scopes: ['prep:read', 'prep:write']
+		};
+
+		const toolsListRes = await mcpPostHandler(
+			makeEvent({
+				url: 'https://studio.example.test/mcp',
+				method: 'POST',
+				headers: {
+					accept: 'application/json, text/event-stream',
+					'content-type': 'application/json'
+				},
+				actor: writeActor,
+				body: { jsonrpc: '2.0', id: 10, method: 'tools/list', params: {} }
+			}) as never
+		);
+		expect(toolsListRes.status).toBe(200);
+		const toolsJson = (await toolsListRes.json()) as {
+			result?: { tools: Array<{ name: string }> };
+		};
+		const toolNames = toolsJson.result?.tools.map((t) => t.name) ?? [];
+		expect(toolNames).toContain('get_preparation_today');
+		expect(toolNames).toContain('list_preparation_items');
+		expect(toolNames).toContain('get_preparation_item');
+		expect(toolNames).toContain('get_practice_summary');
+		expect(toolNames).toContain('preview_preparation_import');
+		expect(toolNames).toContain('commit_preparation_import');
+		expect(toolNames).toContain('upsert_preparation_assignments');
+		expect(toolNames).not.toContain('record_prep_attempt');
+
+		const previewRpc = await mcpPostHandler(
+			makeEvent({
+				url: 'https://studio.example.test/mcp',
+				method: 'POST',
+				headers: {
+					accept: 'application/json, text/event-stream',
+					'content-type': 'application/json'
+				},
+				actor: writeActor,
+				body: {
+					jsonrpc: '2.0',
+					id: 11,
+					method: 'tools/call',
+					params: {
+						name: 'preview_preparation_import',
+						arguments: {
+							sourceName: 'mcp-fictional-bank.json',
+							bank: {
+								schemaVersion: 1,
+								days: [
+									{
+										day: 1,
+										theme: 'Resilient APIs',
+										interview: [
+											{
+												id: 'HR-MCP-01',
+												category: 'behavioral',
+												question: 'Describe an ambiguous incident response.',
+												suggestedAnswer: 'Coordinated rollback and clear postmortem actions.'
+											},
+											{
+												id: 'TECH-MCP-01',
+												category: 'technical',
+												question: 'Explain token bucket vs leaky bucket rate limits.',
+												suggestedAnswer: 'Token bucket allows bursts; leaky bucket smooths outflow.'
+											}
+										],
+										english: {
+											id: 'EN-MCP-01',
+											minutes: 8,
+											task: 'Explain trade-offs cleanly in 90 seconds.',
+											completion: 'Maintain calm pacing without filler words.'
+										},
+										coding: {
+											id: 'CODE-MCP-01',
+											minutes: 15,
+											language: 'TypeScript',
+											prompt: 'Merge overlapping intervals.',
+											examples: '[[1,3],[2,6]] -> [[1,6]]',
+											rule: 'Sort intervals by start time first.'
+										}
+									}
+								]
+							}
+						}
+					}
+				}
+			}) as never
+		);
+		expect(previewRpc.status).toBe(200);
+		const previewPayload = JSON.parse(
+			((await previewRpc.json()) as { result: { content: Array<{ text: string }> } }).result
+				.content[0].text
+		) as { previewId: string; checksum: string; totalItems: number };
+		expect(previewPayload.totalItems).toBe(4);
+
+		const commitRpc = await mcpPostHandler(
+			makeEvent({
+				url: 'https://studio.example.test/mcp',
+				method: 'POST',
+				headers: {
+					accept: 'application/json, text/event-stream',
+					'content-type': 'application/json'
+				},
+				actor: writeActor,
+				body: {
+					jsonrpc: '2.0',
+					id: 12,
+					method: 'tools/call',
+					params: {
+						name: 'commit_preparation_import',
+						arguments: {
+							previewId: previewPayload.previewId,
+							checksum: previewPayload.checksum,
+							backupConfirmed: true,
+							operationId: 'mcp-prep-commit-1'
+						}
+					}
+				}
+			}) as never
+		);
+		expect(commitRpc.status).toBe(200);
+
+		const assignRpc = await mcpPostHandler(
+			makeEvent({
+				url: 'https://studio.example.test/mcp',
+				method: 'POST',
+				headers: {
+					accept: 'application/json, text/event-stream',
+					'content-type': 'application/json'
+				},
+				actor: writeActor,
+				body: {
+					jsonrpc: '2.0',
+					id: 13,
+					method: 'tools/call',
+					params: {
+						name: 'upsert_preparation_assignments',
+						arguments: {
+							date: '2027-02-01',
+							stableIds: ['HR-MCP-01', 'TECH-MCP-01', 'EN-MCP-01', 'CODE-MCP-01'],
+							operationId: 'mcp-assign-1'
+						}
+					}
+				}
+			}) as never
+		);
+		expect(assignRpc.status).toBe(200);
+		const assignedToday = JSON.parse(
+			((await assignRpc.json()) as { result: { content: Array<{ text: string }> } }).result
+				.content[0].text
+		) as { assignments: Array<{ item: { stableId: string } }> };
+		expect(assignedToday.assignments).toHaveLength(4);
+
+		// 4. Cursor pagination returns non-overlapping pages
+		const page1Res = await listPrepItems(
+			makeEvent({
+				url: 'https://studio.example.test/api/v1/preparation/items?limit=2',
+				actor: readOnlyActor
+			}) as never
+		);
+		const page1 = (await page1Res.json()) as {
+			items: Array<{ stableId: string }>;
+			nextCursor: string | null;
+			total: number;
+		};
+		expect(page1.total).toBe(4);
+		expect(page1.items).toHaveLength(2);
+		expect(page1.nextCursor).not.toBeNull();
+
+		const page2Res = await listPrepItems(
+			makeEvent({
+				url: `https://studio.example.test/api/v1/preparation/items?limit=2&cursor=${encodeURIComponent(page1.nextCursor!)}`,
+				actor: readOnlyActor
+			}) as never
+		);
+		const page2 = (await page2Res.json()) as {
+			items: Array<{ stableId: string }>;
+			nextCursor: string | null;
+		};
+		expect(page2.items).toHaveLength(2);
+		const combinedIds = new Set([
+			...page1.items.map((i) => i.stableId),
+			...page2.items.map((i) => i.stableId)
+		]);
+		expect(combinedIds.size).toBe(4);
+
+		// 5. Cross-owner isolation fails with 404 (on both reads and writes)
+		const otherUserId = crypto.randomUUID();
+		await db.insert(users).values({
+			id: otherUserId,
+			email: 'other.prep@example.test',
+			name: 'Other Prep User',
+			subject: 'other-prep-sub-01'
+		});
+		const otherActor: NonNullable<App.Locals['actor']> = {
+			userId: otherUserId,
+			email: 'other.prep@example.test',
+			name: 'Other Prep User',
+			actorType: 'owner',
+			actorId: otherUserId,
+			scopes: ['prep:read', 'prep:write']
+		};
+		const crossRes = await getPrepItem({
+			...makeEvent({
+				url: 'https://studio.example.test/api/v1/preparation/items/HR-MCP-01',
+				actor: otherActor
+			}),
+			params: { id: 'HR-MCP-01' }
+		} as never);
+		expect(crossRes.status).toBe(404);
+
+		const crossArchiveRes = await postPrepArchive({
+			...makeEvent({
+				url: 'https://studio.example.test/api/v1/preparation/items/HR-MCP-01/archive',
+				method: 'POST',
+				actor: otherActor,
+				body: { archived: true }
+			}),
+			params: { id: 'HR-MCP-01' }
+		} as never);
+		expect(crossArchiveRes.status).toBe(404);
+
+		// 6. Tris REST token with prep:write cannot record/complete owner practice attempt (403); owner succeeds (201)
+		const trisAttemptRes = await postPrepAttempt({
+			...makeEvent({
+				url: 'https://studio.example.test/api/v1/preparation/items/HR-MCP-01/attempts',
+				method: 'POST',
+				actor: writeActor,
+				body: {
+					responseText: 'Tris trying REST complete',
+					confidence: 5,
+					resultStatus: 'completed',
+					markTaskDone: true
+				}
+			}),
+			params: { id: 'HR-MCP-01' }
+		} as never);
+		expect(trisAttemptRes.status).toBe(403);
+
+		const ownerAttemptRes = await postPrepAttempt({
+			...makeEvent({
+				url: 'https://studio.example.test/api/v1/preparation/items/HR-MCP-01/attempts',
+				method: 'POST',
+				actor: {
+					userId: ownerId,
+					email: ownerEmail,
+					name: ownerName,
+					actorType: 'owner',
+					actorId: ownerId,
+					scopes: ['prep:read', 'prep:write']
+				},
+				body: {
+					responseText: 'Owner self-attempt completed cleanly.',
+					revealedAnswer: true,
+					confidence: 4,
+					resultStatus: 'completed',
+					markTaskDone: false
+				}
+			}),
+			params: { id: 'HR-MCP-01' }
+		} as never);
+		expect(ownerAttemptRes.status).toBe(201);
+
+		const staleArchiveRes = await postPrepArchive({
+			...makeEvent({
+				url: 'https://studio.example.test/api/v1/preparation/items/HR-MCP-01/archive',
+				method: 'POST',
+				actor: writeActor,
+				body: { archived: true, expectedVersion: 1 }
+			}),
+			params: { id: 'HR-MCP-01' }
+		} as never);
+		expect(staleArchiveRes.status).toBe(409);
+
+		const archiveRes = await postPrepArchive({
+			...makeEvent({
+				url: 'https://studio.example.test/api/v1/preparation/items/HR-MCP-01/archive',
+				method: 'POST',
+				actor: writeActor,
+				body: { archived: true, expectedVersion: 2 }
+			}),
+			params: { id: 'HR-MCP-01' }
+		} as never);
+		expect(archiveRes.status).toBe(200);
 	});
 });

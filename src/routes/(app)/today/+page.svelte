@@ -78,8 +78,27 @@
 		if (task.linkedEntityType === 'job') return `/opportunities/${task.linkedEntityId}`;
 		if (task.linkedEntityType === 'application') return `/applications/${task.linkedEntityId}`;
 		if (task.linkedEntityType === 'interview') return '/applications?view=calendar';
+		if (task.linkedEntityType === 'prep_item')
+			return `/preparation?item=${encodeURIComponent(task.linkedEntityId)}&from=today`;
+		if (task.linkedEntityType === 'prep_assignment')
+			return `/preparation?assignment=${encodeURIComponent(task.linkedEntityId)}&from=today`;
 		return null;
 	}
+
+	let prepTaskIds = $derived(
+		new Set([
+			...overview.preparation.assignments.map((a) => a.taskId),
+			...overview.todayTasks
+				.filter(
+					(t) => t.linkedEntityType === 'prep_item' || t.linkedEntityType === 'prep_assignment'
+				)
+				.map((t) => t.id)
+		])
+	);
+	let careerTodayTasks = $derived(overview.todayTasks.filter((t) => !prepTaskIds.has(t.id)));
+	let prepDoneCount = $derived(
+		overview.preparation.assignments.filter((a) => a.task.status === 'done').length
+	);
 
 	let maxTrendCount = $derived(Math.max(1, ...overview.weeklyTrend.map((w) => w.count)));
 	let plannedMinutes = $derived(
@@ -204,6 +223,134 @@
 	<!-- Main Two-Column Grid -->
 	<div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
 		<div class="space-y-5 lg:col-span-8">
+			<!-- Daily Preparation Group (4 compact slots sharing focus budget) -->
+			<section
+				aria-labelledby="today-prep-heading"
+				class="overflow-hidden rounded-[var(--radius-panel)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] shadow-[var(--shadow-sm)]"
+			>
+				<div
+					class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3"
+				>
+					<div>
+						<div class="flex items-center gap-2">
+							<h2
+								id="today-prep-heading"
+								class="text-[13.5px] font-semibold tracking-tight text-[var(--text-primary)]"
+							>
+								Preparation
+							</h2>
+							{#if overview.preparation.summary7d.dueReviewCount > 0}
+								<StatusBadge tone="warning">
+									{overview.preparation.summary7d.dueReviewCount} review due
+								</StatusBadge>
+							{/if}
+						</div>
+						<p class="text-[11.5px] text-[var(--text-muted)]">
+							{#if overview.preparation.assignments.length > 0}
+								{prepDoneCount} / {overview.preparation.assignments.length} slots completed today
+							{:else}
+								Daily 2 interview questions, English drill &amp; coding practice
+							{/if}
+						</p>
+					</div>
+					<a
+						href="/preparation"
+						class="inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--accent)] hover:underline"
+					>
+						<span>Open Preparation</span>
+						<ArrowRight class="size-3.5" />
+					</a>
+				</div>
+
+				{#if overview.preparation.assignments.length === 0}
+					<div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[12.5px]">
+						<span class="text-[var(--text-secondary)]">
+							{overview.preparation.summary7d.totalItems > 0
+								? 'No preparation slots scheduled for today yet.'
+								: 'Import your Interview & Coding Bank JSON in Settings to populate today’s 4 slots.'}
+						</span>
+						<a
+							href={
+								overview.preparation.summary7d.totalItems > 0 ? '/preparation' : '/settings/import'
+							}
+							class="inline-flex h-8 items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--bg-subtle)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+						>
+							<span>
+								{overview.preparation.summary7d.totalItems > 0 ? 'Browse bank' : 'Import bank'}
+							</span>
+							<ArrowRight class="size-3.5" />
+						</a>
+					</div>
+				{:else}
+					<ul class="divide-y divide-[var(--border-hairline)]">
+						{#each overview.preparation.slots as slot (slot.slot)}
+							{#if slot.assignment}
+								{const a = $derived(slot.assignment)}
+								{const slotDone = $derived(a.task.status === 'done')}
+								<li
+									class="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-[var(--bg-hover)]"
+								>
+									<div class="flex min-w-0 items-center gap-3">
+										<form method="POST" action="?/togglePrepRead" {@attach enhance()}>
+											<input type="hidden" name="prepItemId" value={a.item.id} />
+											<input type="hidden" name="prepAssignmentId" value={a.id} />
+											<input type="hidden" name="read" value={slotDone ? 'false' : 'true'} />
+											<button
+												type="submit"
+												aria-label={
+													slotDone
+														? `Mark ${slot.slotLabel} unread`
+														: `Mark ${slot.slotLabel} as read`
+												}
+												class="inline-flex size-6 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--accent)]"
+											>
+												{#if slotDone}
+													<CheckCircle2 class="size-[18px] text-[var(--status-positive-fg)]" />
+												{:else}
+													<Circle class="size-[18px]" />
+												{/if}
+											</button>
+										</form>
+
+										<a
+											href="/preparation?item={encodeURIComponent(a.item.stableId)}&from=today"
+											class="min-w-0 flex-1"
+										>
+											<div class="flex flex-wrap items-center gap-2">
+												<span
+													class="text-[12.5px] font-semibold {slotDone
+														? 'text-[var(--text-muted)] line-through'
+														: 'text-[var(--text-primary)]'}"
+												>
+													{slot.slotLabel}
+												</span>
+												<span class="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+													{a.item.estimatedMinutes}m
+												</span>
+												{#if a.item.needsReview}
+													<StatusBadge tone="warning">Review</StatusBadge>
+												{/if}
+											</div>
+											<div class="truncate text-[12.5px] text-[var(--text-secondary)]">
+												{a.item.prompt}
+											</div>
+										</a>
+									</div>
+
+									<a
+										href="/preparation?item={encodeURIComponent(a.item.stableId)}&from=today"
+										class="inline-flex h-8 shrink-0 items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--bg-raised)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+									>
+										<span>Answer</span>
+										<ArrowRight class="size-3.5" />
+									</a>
+								</li>
+							{/if}
+						{/each}
+					</ul>
+				{/if}
+			</section>
+
 			<!-- Today's Actions -->
 			<section
 				aria-labelledby="today-actions-heading"
@@ -220,8 +367,11 @@
 							Today's actions
 						</h2>
 						<p class="text-[11.5px] text-[var(--text-muted)]">
-							{overview.todayTasks.filter((t) => t.status === 'done').length} /
-							{overview.todayTasks.length} completed · human-prioritized
+							{careerTodayTasks.filter((t) => t.status === 'done').length} /
+							{careerTodayTasks.length} completed · human-prioritized
+							{#if overview.overdueBacklogCount > 0}
+								· {overview.overdueBacklogCount} older backlog parked
+							{/if}
 						</p>
 					</div>
 					<Button variant="secondary" size="sm" onclick={() => (addTaskOpen = true)}>
@@ -230,7 +380,7 @@
 					</Button>
 				</div>
 
-				{#if overview.todayTasks.length === 0}
+				{#if careerTodayTasks.length === 0}
 					<div class="p-4">
 						<EmptyState
 							title="No actions currently due"
@@ -249,7 +399,7 @@
 					</div>
 				{:else}
 					<ul class="divide-y divide-[var(--border-hairline)]">
-						{#each overview.todayTasks as task (task.id)}
+						{#each careerTodayTasks as task (task.id)}
 							{const href = $derived(taskHref(task))}
 							{const isDone = $derived(task.status === 'done')}
 							<li

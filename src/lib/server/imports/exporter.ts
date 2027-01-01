@@ -14,6 +14,11 @@ import {
 	jobSources,
 	jobs,
 	offers,
+	prepAssignments,
+	prepAttempts,
+	prepCategories,
+	prepItemVersions,
+	prepItems,
 	researchRuns,
 	searchStrategy,
 	syncRuns,
@@ -41,6 +46,11 @@ export async function buildWorkspaceJsonBackup(db: DbClient, userId: string) {
 		researchRows,
 		syncRows,
 		emailRows,
+		prepCategoryRows,
+		prepItemRows,
+		prepVersionRows,
+		prepAssignmentRows,
+		prepAttemptRows,
 		auditRows
 	] = await Promise.all([
 		db.select().from(userPreferences).where(eq(userPreferences.userId, userId)),
@@ -60,6 +70,11 @@ export async function buildWorkspaceJsonBackup(db: DbClient, userId: string) {
 		db.select().from(researchRuns).where(eq(researchRuns.userId, userId)),
 		db.select().from(syncRuns).where(eq(syncRuns.userId, userId)),
 		db.select().from(emailEvents).where(eq(emailEvents.userId, userId)),
+		db.select().from(prepCategories).where(eq(prepCategories.userId, userId)),
+		db.select().from(prepItems).where(eq(prepItems.userId, userId)),
+		db.select().from(prepItemVersions).where(eq(prepItemVersions.userId, userId)),
+		db.select().from(prepAssignments).where(eq(prepAssignments.userId, userId)),
+		db.select().from(prepAttempts).where(eq(prepAttempts.userId, userId)),
 		db
 			.select()
 			.from(auditLog)
@@ -70,7 +85,7 @@ export async function buildWorkspaceJsonBackup(db: DbClient, userId: string) {
 
 	return {
 		exportedAt: new Date().toISOString(),
-		schemaVersion: '1.0',
+		schemaVersion: '1.1',
 		preferences: prefs[0] ?? null,
 		counts: {
 			companies: compRows.length,
@@ -80,7 +95,9 @@ export async function buildWorkspaceJsonBackup(db: DbClient, userId: string) {
 			offers: offerRows.length,
 			contacts: contactRows.length,
 			tasks: taskRows.length,
-			emailEvents: emailRows.length
+			emailEvents: emailRows.length,
+			prepItems: prepItemRows.length,
+			prepAttempts: prepAttemptRows.length
 		},
 		data: {
 			companies: compRows,
@@ -99,6 +116,11 @@ export async function buildWorkspaceJsonBackup(db: DbClient, userId: string) {
 			researchRuns: researchRows,
 			syncRuns: syncRows,
 			emailEvents: emailRows,
+			prepCategories: prepCategoryRows,
+			prepItems: prepItemRows,
+			prepItemVersions: prepVersionRows,
+			prepAssignments: prepAssignmentRows,
+			prepAttempts: prepAttemptRows,
 			auditLog: auditRows
 		}
 	};

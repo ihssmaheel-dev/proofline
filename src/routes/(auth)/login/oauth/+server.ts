@@ -11,13 +11,12 @@ import {
 } from '$app/env/private';
 import {
 	beginOAuthAuthorization,
+	OAUTH_TX_COOKIE_NAME,
 	sanitizeRelativeRedirect,
 	type OAuthProviderKind
 } from '#lib/server/auth/oauth';
 import { db } from '#lib/server/db';
 import type { RequestHandler } from './$types';
-
-export const OAUTH_TX_COOKIE_NAME = 'cs_oauth_tx';
 
 export const GET: RequestHandler = async ({ url, cookies }) => {
 	const provider: OAuthProviderKind | null =

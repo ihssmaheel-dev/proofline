@@ -6,12 +6,14 @@
 		id,
 		name,
 		accept = '.xlsx,.csv,.json',
+		placeholder = 'Choose .xlsx, .csv, or .json file',
 		required = false,
 		class: className = ''
 	}: {
 		id: string;
 		name: string;
 		accept?: string;
+		placeholder?: string;
 		required?: boolean;
 		class?: string;
 	} = $props();
@@ -47,7 +49,7 @@
 		<span class="flex min-w-0 items-center gap-2 text-[var(--text-primary)]">
 			<FileSpreadsheet class="size-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
 			<span class={cn('truncate', !selectedName && 'text-[var(--text-secondary)]')}>
-				{selectedName ?? 'Choose .xlsx, .csv, or .json file'}
+				{selectedName ?? placeholder}
 			</span>
 		</span>
 		<span

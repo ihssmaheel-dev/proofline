@@ -3,6 +3,7 @@ import {
 	API_SCOPES,
 	APPLICATION_STATUSES,
 	OPPORTUNITY_STAGES,
+	PREP_RESULT_STATUSES,
 	TASK_STATUSES,
 	VISA_CATEGORIES,
 	WORK_MODES
@@ -262,14 +263,18 @@ export const taskCreateSchema = z.object({
 	kind: z
 		.enum(['apply', 'follow_up', 'interview_prep', 'practice', 'open_source', 'research', 'custom'])
 		.default('custom'),
-	linkedEntityType: z.enum(['job', 'application', 'contact', 'interview']).nullable().optional(),
+	linkedEntityType: z
+		.enum(['job', 'application', 'contact', 'interview', 'prep_item', 'prep_assignment'])
+		.nullable()
+		.optional(),
 	linkedEntityId: z.string().trim().max(80).nullable().optional(),
 	dueDate: isoDateSchema.nullable().optional(),
 	priority: z.number().int().min(1).max(3).default(2),
 	reason: z.string().trim().min(2).max(500),
 	estimatedMinutes: z.number().int().min(5).max(480).default(15),
 	sourceEvidence: z.string().trim().max(500).nullable().optional(),
-	dedupKey: z.string().trim().max(160).nullable().optional()
+	dedupKey: z.string().trim().max(160).nullable().optional(),
+	operationId: z.string().trim().min(4).max(120).optional()
 });
 
 export const taskPatchSchema = z.object({
@@ -287,7 +292,9 @@ export const dailyPlanUpsertSchema = z.object({
 	objective: z.string().trim().min(2).max(400),
 	taskIds: z.array(z.string().uuid()).max(10),
 	rationale: z.string().trim().min(2).max(1000),
-	reflectionNotes: z.string().trim().max(2000).nullable().optional()
+	reflectionNotes: z.string().trim().max(2000).nullable().optional(),
+	expectedVersion: z.number().int().min(1).optional(),
+	operationId: z.string().trim().min(4).max(120).optional()
 });
 
 export const emailEventUpsertBatchSchema = z.object({
@@ -369,4 +376,143 @@ export const apiCredentialCreateSchema = z.object({
 	name: z.string().trim().min(2).max(80),
 	scopes: z.array(apiScopeSchema).min(1),
 	expiresInDays: z.number().int().min(1).max(365).nullable().optional()
+});
+
+export const prepCategorySchema = z
+	.string()
+	.trim()
+	.min(2)
+	.max(40)
+	.regex(/^[a-z0-9_]+$/i, 'Category slug may contain only letters, numbers, and underscores.');
+export const prepResultStatusSchema = z.enum(PREP_RESULT_STATUSES);
+
+const prepInterviewEntrySchema = z.object({
+	id: z.string().trim().min(2).max(40),
+	category: z.enum(['behavioral', 'technical']),
+	question: z.string().trim().min(3).max(2000),
+	suggestedAnswer: z.string().trim().min(1).max(8000),
+	followUp: z.string().trim().max(1000).nullable().optional()
+});
+
+const prepDaySchema = z.object({
+	day: z.number().int().min(1).max(365),
+	theme: z.string().trim().min(1).max(160),
+	interview: z.array(prepInterviewEntrySchema).min(1).max(10),
+	english: z.object({
+		id: z.string().trim().min(2).max(40),
+		minutes: z.number().int().min(1).max(120),
+		task: z.string().trim().min(3).max(2000),
+		completion: z.string().trim().min(1).max(2000)
+	}),
+	coding: z.object({
+		id: z.string().trim().min(2).max(40),
+		minutes: z.number().int().min(1).max(180),
+		language: z.string().trim().min(1).max(60),
+		prompt: z.string().trim().min(3).max(4000),
+		examples: z.string().trim().min(1).max(2000),
+		rule: z.string().trim().min(1).max(2000)
+	})
+});
+
+export const prepBankJsonSchema = z
+	.object({
+		schemaVersion: z.number().int().min(1).max(10),
+		scope: z.string().trim().max(1000).optional(),
+		guidance: z.string().trim().max(4000).optional(),
+		days: z.array(prepDaySchema).min(1).max(365)
+	})
+	.superRefine((bank, ctx) => {
+		const seenIds = new Set<string>();
+		const addId = (rawId: string, path: (string | number)[]) => {
+			const clean = rawId.trim().toUpperCase();
+			if (seenIds.has(clean)) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path,
+					message: `Duplicate preparation item id "${rawId}" in bank payload.`
+				});
+			}
+			seenIds.add(clean);
+		};
+
+		bank.days.forEach((day, dIdx) => {
+			day.interview.forEach((q, qIdx) => {
+				addId(q.id, ['days', dIdx, 'interview', qIdx, 'id']);
+			});
+			addId(day.english.id, ['days', dIdx, 'english', 'id']);
+			addId(day.coding.id, ['days', dIdx, 'coding', 'id']);
+		});
+	});
+
+export const prepImportPreviewSchema = z.object({
+	sourceName: z.string().trim().min(1).max(200).default('interview-bank.json'),
+	bank: prepBankJsonSchema
+});
+
+export const prepImportCommitSchema = z.object({
+	previewId: z.string().uuid(),
+	checksum: z.string().trim().min(16).max(128),
+	backupConfirmed: z.boolean().default(true),
+	operationId: z.string().trim().min(4).max(120).optional()
+});
+
+export const prepCategoryCreateSchema = z.object({
+	label: z.string().trim().min(2).max(50),
+	defaultMinutes: z.number().int().min(1).max(180).default(10),
+	includeInDaily: z.boolean().default(true)
+});
+
+export const prepItemCreateSchema = z.object({
+	category: prepCategorySchema,
+	stableId: z.string().trim().min(2).max(40).optional(),
+	dayNumber: z.number().int().min(1).max(365).default(1),
+	theme: z.string().trim().min(1).max(160).default('Custom Practice'),
+	prompt: z.string().trim().min(3).max(4000),
+	suggestedAnswer: z.string().trim().max(8000).nullable().optional(),
+	followUp: z.string().trim().max(1000).nullable().optional(),
+	examplesText: z.string().trim().max(2000).nullable().optional(),
+	ruleText: z.string().trim().max(2000).nullable().optional(),
+	language: z.string().trim().max(60).nullable().optional(),
+	estimatedMinutes: z.number().int().min(1).max(180).default(10),
+	assignToday: z.boolean().default(false)
+});
+
+export const prepAttemptCreateSchema = z.object({
+	prepItemId: z.string().trim().min(1).max(80),
+	prepAssignmentId: z.string().uuid().nullable().optional(),
+	responseText: z.string().trim().max(12000).nullable().optional(),
+	revealedAnswer: z.boolean().default(false),
+	followUpNotes: z.string().trim().max(4000).nullable().optional(),
+	resultStatus: prepResultStatusSchema.default('completed'),
+	confidence: z.number().int().min(1).max(5).default(4),
+	evidenceId: z.string().uuid().nullable().optional(),
+	evidenceNote: z.string().trim().max(1000).nullable().optional(),
+	minutesSpent: z.number().int().min(1).max(240).nullable().optional(),
+	markTaskDone: z.boolean().default(true)
+});
+
+export const prepAssignmentUpsertSchema = z.object({
+	date: isoDateSchema,
+	stableIds: z.array(z.string().trim().min(2).max(40)).min(1).max(12),
+	operationId: z.string().trim().min(4).max(120),
+	expectedVersion: z.number().int().min(1).optional()
+});
+
+export const prepItemsQuerySchema = z.object({
+	category: z.union([z.literal('all'), prepCategorySchema]).default('all'),
+	needsReview: z.boolean().optional(),
+	dayNumber: z.number().int().min(1).max(365).optional(),
+	includeArchived: z.boolean().default(false),
+	q: z.string().trim().max(120).optional(),
+	limit: z.number().int().min(1).max(50).default(20),
+	cursor: z.string().trim().max(300).optional()
+});
+
+export const prepSummaryQuerySchema = z.object({
+	range: z.enum(['7d', '30d', '90d', 'all']).default('30d')
+});
+
+export const prepItemArchiveSchema = z.object({
+	archived: z.boolean(),
+	expectedVersion: z.number().int().min(1).optional()
 });

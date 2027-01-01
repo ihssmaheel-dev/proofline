@@ -60,9 +60,10 @@ Proofline is a private, single-owner personal job-search workspace designed to k
 
 **What it holds:**
 
-- Current date, active timezone, and daily focus objective
+- Current date, active timezone, and daily focus objective sharing the configured daily time budget
+- **Daily Preparation:** 4 compact daily practice slots (`HR / Behavioral`, `Technical`, `Spoken English`, `Coding`) linking directly to the Preparation workspace
 - Weekly summary counters: applications submitted vs. weekly target, follow-ups due, and upcoming interviews
-- **Today's Actions:** prioritized task list (`apply`, `follow up`, `interview prep`, `practice`, `open source`, `research`, or `custom`) with reason, estimated time, due date, category, and completion status
+- **Today's Actions:** prioritized task list (`apply`, `follow up`, `interview prep`, `practice`, `open source`, `research`, or `custom`) with reason, estimated time, due date, category, and completion status (preserving urgent interviews while parking excess stale backlog)
 - **High-Priority Opportunities:** top verified or ready-to-confirm roles ranked by fit score, showing company, location, posting freshness, visa status, and posting link
 - **Next Interview:** nearest upcoming interview with company, round name, role title, time converted to your timezone alongside the original timezone, and a direct link to the application
 - **Weekly Submissions:** 6-week history of submitted applications
@@ -190,7 +191,27 @@ Proofline is a private, single-owner personal job-search workspace designed to k
 
 ---
 
-### 9. Insights
+### 9. Preparation (Daily Interview & Coding Practice)
+
+**Purpose:** Lightweight reading checklist for interview questions, spoken English, coding prompts, and custom personal study categories.
+
+**What it holds:**
+
+- Category tabs covering built-in tracks (`HR / Behavioral`, `Technical`, `Spoken English`, `Coding`) plus any custom categories you add
+- Clean question list with 1-click read checkboxes, inline answer reveal toggles, review status indicators, and search/status/day filters
+- Optional personal note, reflection, and verified career-evidence link tucked inside each expanded answer when needed
+- Quick dialogs to add new questions/answers or new daily preparation categories anytime
+
+**What you can do:**
+
+- Check the answer in one click and check items off as read
+- Flag items that need another look later
+- Add new questions and answers or create extra daily preparation categories whenever you want
+- Queue items onto Today or archive older items without losing past read history
+
+---
+
+### 10. Insights
 
 **Purpose:** Accurate funnel analytics, career proof library, and workspace audit trail.
 
@@ -198,6 +219,7 @@ Proofline is a private, single-owner personal job-search workspace designed to k
 
 - **Cohort Summary:** submitted application count with saved drafts and undated entries explicitly excluded and accounted for
 - **Pipeline Funnel:** conversion stages from verified opportunities through submitted applications, meaningful responses, interviews, and offers/acceptances, with reply rate and interview rate
+- **Preparation Practice Metrics:** 30-day practice attempts, unique items practiced vs. bank total, average confidence, category progress, review due count, and 6-week practice trend (tracked separately from job applications)
 - **Weekly Velocity:** 8-week history of submitted applications
 - **Geography & Sponsorship Evidence:** per-country counts of tracked roles, confirmed role sponsorships, and submitted applications
 - **Career Evidence Library:** proven achievements separated into `Production Engineering Work` and `Personal & Systems Projects` (title, organization/project, summary, measured impact metrics, skills/stack, and proof link)
@@ -211,7 +233,7 @@ Proofline is a private, single-owner personal job-search workspace designed to k
 
 ---
 
-### 10. Settings
+### 11. Settings
 
 **Purpose:** Personal cadence preferences, external tool access management, backups, and session security.
 
@@ -232,13 +254,13 @@ Proofline is a private, single-owner personal job-search workspace designed to k
 
 ---
 
-### 11. Import & Reconciliation
+### 12. Import & Reconciliation
 
 **Purpose:** Previews external spreadsheets and reconciles ambiguous rows cleanly before committing changes.
 
 **What it holds:**
 
-- **Dry-Run Upload:** selector for Excel workbooks, CSV files, or structured data files, plus an optional sheet/tab name hint
+- **Dry-Run Upload:** selector for Excel workbooks, CSV files, or structured data files, plus a dedicated **Interview & Coding Preparation Bank** upload card showing category counts and changed item diffs before commit
 - **Import Runs & Staging Snapshots:** history of previewed and committed imports showing filename, format, unique file fingerprint, status, change counts (`New`, `Updated`, `Unchanged`, `Review`), skipped derived tabs, unrecognized tabs, and safety warnings (risky formulas or unsafe links) per tab
 - **Ambiguous & Duplicate Review Queue:** flagged items waiting for owner review (missing identifiers, ambiguous matches, or unlinked messages)
 

@@ -3,6 +3,7 @@ import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
 import * as schema from './schema';
 
 export type DbClient = LibSQLDatabase<typeof schema> & { $client: Client };
+export type DbExecutor = Pick<DbClient, 'select' | 'insert' | 'update' | 'delete'>;
 
 export function createDbClient(options: { url: string; authToken?: string }): DbClient {
 	if (!options.url) {

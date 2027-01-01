@@ -11,7 +11,11 @@ import {
 } from '$app/env/private';
 import { writeAuditLog } from '#lib/server/audit/audit';
 import { timingSafeEqualStrings } from '#lib/server/auth/crypto';
-import { completeOAuthCallback, type OAuthProviderKind } from '#lib/server/auth/oauth';
+import {
+	completeOAuthCallback,
+	OAUTH_TX_COOKIE_NAME,
+	type OAuthProviderKind
+} from '#lib/server/auth/oauth';
 import { ensureOwnerUser } from '#lib/server/auth/owner';
 import { createOwnerSession, setSessionCookie } from '#lib/server/auth/session';
 import { db } from '#lib/server/db';
@@ -20,10 +24,10 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async ({ url, cookies, request, locals, getClientAddress }) => {
 	const code = url.searchParams.get('code');
 	const state = url.searchParams.get('state');
-	const txState = cookies.get('cs_oauth_tx');
+	const txState = cookies.get(OAUTH_TX_COOKIE_NAME);
 	const provider = OAUTH_PROVIDER as OAuthProviderKind | undefined;
 
-	cookies.delete('cs_oauth_tx', { path: '/login/callback' });
+	cookies.delete(OAUTH_TX_COOKIE_NAME, { path: '/login/callback' });
 
 	if (!code || !state || !provider || !OAUTH_CLIENT_ID || !OAUTH_CLIENT_SECRET) {
 		redirect(303, '/login?error=Invalid+OAuth+callback+parameters');
