@@ -38,12 +38,14 @@
 				{#if title}
 					<div class="min-w-0">
 						<div class="flex items-center gap-2">
-							<h2 class="text-[14px] font-semibold tracking-tight text-[var(--text-primary)]">
+							<h2
+								class="font-display text-[17px] font-semibold tracking-tight text-[var(--text-primary)]"
+							>
 								{title}
 							</h2>
 							{#if countLabel}
 								<span
-									class="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)] tabular-nums"
+									class="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--text-secondary)] tabular-nums"
 								>
 									{countLabel}
 								</span>
@@ -65,7 +67,7 @@
 		<!-- Desktop & Tablet Structured DataTable -->
 		<div
 			class={cn(
-				'overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] shadow-[var(--shadow-sm)]',
+				'overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-control)] bg-[var(--bg-raised)] shadow-[var(--shadow-sm)]',
 				mobileCards ? 'hidden md:block' : 'block'
 			)}
 		>
@@ -77,7 +79,7 @@
 				tabindex="0"
 			>
 				<table
-					class="w-full border-collapse text-left text-[13px] [&_tbody]:divide-y [&_tbody]:divide-[var(--border-hairline)] [&_tbody_td]:px-4 [&_tbody_td]:py-[var(--table-py,12px)] [&_tbody_td]:align-middle [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-[var(--bg-hover)] [&_thead]:border-b [&_thead]:border-[var(--border-hairline)] [&_thead]:bg-[var(--bg-subtle)] [&_thead_th]:px-4 [&_thead_th]:py-2.5 [&_thead_th]:text-[12px] [&_thead_th]:font-medium [&_thead_th]:whitespace-nowrap [&_thead_th]:text-[var(--text-muted)]"
+					class="w-full border-collapse text-left text-[13px] [&_tbody]:divide-y [&_tbody]:divide-[var(--border-hairline)] [&_tbody_td]:px-4 [&_tbody_td]:py-[var(--table-py,12px)] [&_tbody_td]:align-middle [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-[var(--bg-hover)] [&_thead]:border-b-2 [&_thead]:border-[var(--border-strong)] [&_thead]:bg-[var(--bg-subtle)] [&_thead_th]:px-4 [&_thead_th]:py-2.5 [&_thead_th]:font-mono [&_thead_th]:text-[10px] [&_thead_th]:font-semibold [&_thead_th]:tracking-[0.12em] [&_thead_th]:whitespace-nowrap [&_thead_th]:text-[var(--text-secondary)] [&_thead_th]:uppercase"
 				>
 					<thead>
 						{@render head()}

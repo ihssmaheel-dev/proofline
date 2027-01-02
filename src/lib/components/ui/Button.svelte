@@ -45,7 +45,7 @@
 	disabled={disabled || pending}
 	aria-busy={pending ? 'true' : undefined}
 	class={cn(
-		'inline-flex shrink-0 touch-manipulation items-center justify-center rounded-[var(--radius-control)] font-medium whitespace-nowrap transition-[transform,background-color,border-color,color,opacity] duration-150 select-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45',
+		'inline-flex shrink-0 touch-manipulation items-center justify-center rounded-[var(--radius-control)] font-medium whitespace-nowrap transition-[transform,background-color,border-color,color,opacity,box-shadow] duration-150 select-none hover:-translate-y-px hover:shadow-[2px_2px_0_var(--border-strong)] active:translate-y-0 active:scale-[0.97] active:shadow-none disabled:pointer-events-none disabled:opacity-45',
 		variantClasses[variant],
 		sizeClasses[size],
 		className

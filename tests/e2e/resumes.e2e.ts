@@ -57,6 +57,7 @@ test('resume builder: create, edit, autosave, PDF, share passcode flow', async (
 	await waitHydrated(page);
 	await expect(page.getByLabel('Full Name')).toHaveValue('Alex Mercer');
 	await expect(page.getByLabel('Role or Headline')).toHaveValue('Staff Engineer');
+	await page.screenshot({ path: '.screenshots/resumes-studio-1440.png' });
 
 	// PDF download uses the "Name - Role.pdf" filename
 	const downloadPromise = page.waitForEvent('download', { timeout: 60_000 });
@@ -68,6 +69,9 @@ test('resume builder: create, edit, autosave, PDF, share passcode flow', async (
 	// Library card shows the resume
 	await page.goto('/resumes');
 	await expect(page.getByText('Alex Mercer · Staff Engineer').first()).toBeVisible();
+	await expect(page.locator('.resume-paper').first()).toContainText('Alex Mercer', {
+		timeout: 15_000
+	});
 	await page.screenshot({ path: '.screenshots/resumes-library-1440.png' });
 
 	// Passcode-protected share via API (same session cookies)

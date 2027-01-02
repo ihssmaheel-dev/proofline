@@ -257,8 +257,7 @@
 			<!-- Quiet Daily Focus Panel -->
 			<section
 				aria-labelledby="focus-panel-heading"
-				style="background-image: var(--focus-wash);"
-				class="rounded-[var(--radius-surface)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] p-5"
+				class="rounded-[var(--radius-surface)] border border-[var(--border-control)] bg-[var(--bg-raised)] p-5 shadow-[var(--shadow-sm)]"
 			>
 				<div class="flex flex-wrap items-center justify-between gap-4">
 					<div class="flex items-center gap-4">
@@ -269,11 +268,14 @@
 							ariaLabel="{budget.completedActionsCount} of {budget.plannedActionsCount} planned actions completed"
 						/>
 						<div>
-							<h2 id="focus-panel-heading" class="text-[12px] font-medium text-[var(--text-muted)]">
+							<h2
+								id="focus-panel-heading"
+								class="font-mono text-[10px] font-semibold tracking-[0.14em] text-[var(--text-muted)] uppercase"
+							>
 								Daily focus plan
 							</h2>
 							<div class="mt-0.5 flex items-baseline gap-1.5">
-								<span class="text-[26px] leading-none font-semibold tabular-nums">
+								<span class="font-display text-[34px] leading-none font-semibold tabular-nums">
 									{budget.completedActionsCount}
 								</span>
 								<span class="text-[15px] text-[var(--text-muted)] tabular-nums">
@@ -320,7 +322,11 @@
 					{:else if overview.nextAction}
 						<div class="flex flex-wrap items-center justify-between gap-3">
 							<div class="min-w-0 flex-1">
-								<div class="text-[11.5px] font-medium text-[var(--accent)]">Next action</div>
+								<div
+									class="font-mono text-[10px] font-semibold tracking-[0.14em] text-[var(--accent)] uppercase"
+								>
+									Next action
+								</div>
 								<div class="truncate text-[14px] font-semibold text-[var(--text-primary)]">
 									{overview.nextAction.title}
 								</div>
@@ -351,7 +357,7 @@
 					<div>
 						<h2
 							id="today-prep-heading"
-							class="text-[16px] font-semibold tracking-tight text-[var(--text-primary)]"
+							class="font-display text-[19px] font-semibold tracking-tight text-[var(--text-primary)]"
 						>
 							Daily Preparation
 						</h2>
@@ -502,7 +508,7 @@
 					<div>
 						<h2
 							id="today-actions-heading"
-							class="text-[16px] font-semibold tracking-tight text-[var(--text-primary)]"
+							class="font-display text-[19px] font-semibold tracking-tight text-[var(--text-primary)]"
 						>
 							Career Actions
 						</h2>
@@ -654,7 +660,7 @@
 					<div>
 						<h2
 							id="weekly-momentum-heading"
-							class="text-[12px] font-medium text-[var(--text-muted)]"
+							class="font-mono text-[10px] font-semibold tracking-[0.14em] text-[var(--text-muted)] uppercase"
 						>
 							Weekly momentum
 						</h2>
@@ -763,7 +769,7 @@
 				<div class="flex items-baseline justify-between gap-2">
 					<h2
 						id="strongest-opps-heading"
-						class="text-[15px] font-semibold text-[var(--text-primary)]"
+						class="font-display text-[18px] font-semibold text-[var(--text-primary)]"
 					>
 						Strongest Opportunities
 					</h2>
@@ -862,7 +868,10 @@
 		class="space-y-3 border-t border-[var(--border-hairline)] pt-5"
 	>
 		<div class="flex flex-wrap items-baseline justify-between gap-2">
-			<h2 id="wins-activity-heading" class="text-[15px] font-semibold text-[var(--text-primary)]">
+			<h2
+				id="wins-activity-heading"
+				class="font-display text-[18px] font-semibold text-[var(--text-primary)]"
+			>
 				Recent Wins &amp; Activity
 			</h2>
 			<a

@@ -65,11 +65,18 @@
 	let quickCreateOpen = $state(false);
 	let mobileMoreOpen = $state(false);
 	let hydrated = $state(false);
+	let weekToday = $state(0);
+	let todayLabel = $state('');
 	let theme = $state<'light' | 'dark' | 'system'>('system');
 	let installPromptEvent = $state<BeforeInstallPromptEvent | null>(null);
 
 	$effect(() => {
 		hydrated = true;
+		const now = new Date();
+		weekToday = (now.getDay() + 6) % 7;
+		todayLabel = now
+			.toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short' })
+			.toUpperCase();
 		try {
 			sidebarCollapsed = localStorage.getItem('proofline-sidebar-collapsed') === 'true';
 			const storedTheme = localStorage.getItem('proofline-theme');
@@ -233,20 +240,19 @@
 			class="flex h-[54px] shrink-0 items-center justify-between border-b border-[var(--border-hairline)] px-3.5"
 		>
 			{#if !sidebarCollapsed}
-				<a
-					href="/today"
-					class="flex items-center gap-2.5 text-[14px] font-semibold tracking-tight text-[var(--text-primary)]"
-				>
+				<a href="/today" class="flex items-center gap-2.5 text-[var(--text-primary)]">
 					<span
 						class="inline-flex size-[26px] items-center justify-center rounded-[var(--radius-xs)] bg-[var(--brand)] text-[var(--brand-fg)] shadow-[var(--shadow-sm)]"
 					>
 						<BrandMark class="size-4" />
 					</span>
-					<span>Proofline</span>
+					<span class="font-display text-[19px] leading-none font-semibold tracking-tight">
+						Proofline
+					</span>
 				</a>
 				<div class="flex items-center gap-1.5">
 					<span
-						class="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--text-muted)]"
+						class="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tracking-[0.1em] text-[var(--text-muted)] uppercase"
 					>
 						Owner
 					</span>
@@ -271,7 +277,7 @@
 		</div>
 
 		<nav aria-label="Primary navigation" class="flex-1 space-y-0.5 p-2.5">
-			{#each navItems as item (item.href)}
+			{#each navItems as item, idx (item.href)}
 				{const Icon = $derived(item.icon)}
 				{const active = $derived(isActive(item.href))}
 				{const count = $derived(item.countKey ? navCounts[item.countKey] : 0)}
@@ -279,11 +285,26 @@
 					href={item.href}
 					aria-current={active ? 'page' : undefined}
 					title={sidebarCollapsed ? item.label : undefined}
-					class="flex h-8 items-center justify-between gap-2 rounded-[var(--radius-xs)] px-2.5 text-[13px] font-medium transition-colors duration-150 {active
+					class="relative flex h-8 items-center justify-between gap-2 rounded-[var(--radius-xs)] px-2.5 text-[13px] font-medium transition-colors duration-150 {active
 						? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
 						: 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'}"
 				>
+					<span
+						aria-hidden="true"
+						class="absolute top-1/2 left-0 h-4 w-[3px] -translate-y-1/2 rounded-full {active
+							? 'bg-[var(--accent)]'
+							: 'bg-transparent'}"
+					></span>
 					<span class="flex min-w-0 items-center gap-2.5">
+						{#if !sidebarCollapsed}
+							<span
+								class="w-4 shrink-0 font-mono text-[9px] font-semibold tabular-nums {active
+									? 'text-[var(--accent)]'
+									: 'text-[var(--text-muted)]'}"
+							>
+								{String(idx + 1).padStart(2, '0')}
+							</span>
+						{/if}
 						<Icon class="size-4 shrink-0" aria-hidden="true" />
 						{#if !sidebarCollapsed}
 							<span class="truncate">{item.label}</span>
@@ -291,7 +312,7 @@
 					</span>
 					{#if !sidebarCollapsed && item.countKey !== null}
 						<span
-							class="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-px font-mono text-[10.5px] font-semibold text-[var(--text-secondary)] tabular-nums"
+							class="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-px font-mono text-[10.5px] font-semibold text-[var(--text-secondary)] tabular-nums"
 						>
 							{count}
 						</span>
@@ -301,7 +322,7 @@
 
 			{#if !sidebarCollapsed}
 				<div
-					class="px-2.5 pt-3.5 pb-1 text-[11px] font-medium tracking-wide text-[var(--text-muted)]"
+					class="px-2.5 pt-3.5 pb-1 font-mono text-[10px] font-semibold tracking-[0.14em] text-[var(--text-muted)] uppercase"
 				>
 					Workspace
 				</div>
@@ -338,6 +359,25 @@
 
 		<div class="space-y-2 border-t border-[var(--border-hairline)] p-2.5">
 			{#if !sidebarCollapsed}
+				<div aria-hidden="true">
+					<div class="flex items-center justify-between gap-1">
+						{#each ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as dayLabel, dayIdx (dayIdx)}
+							<span
+								class="grid size-6 place-items-center border font-mono text-[9px] font-semibold {dayIdx ===
+								weekToday
+									? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--brand-fg)]'
+									: 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-muted)]'}"
+							>
+								{dayLabel}
+							</span>
+						{/each}
+					</div>
+					<p
+						class="mt-1.5 text-center font-mono text-[9px] tracking-[0.16em] text-[var(--text-muted)] uppercase"
+					>
+						{todayLabel}
+					</p>
+				</div>
 				<a
 					href="/settings?tab=import"
 					class="flex h-7 items-center gap-2 rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11.5px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-control)] hover:text-[var(--text-primary)]"
@@ -393,7 +433,7 @@
 	<div class="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
 		<!-- Desktop Frosted Topbar -->
 		<header
-			class="sticky top-0 z-20 hidden h-[54px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-frosted)] px-6 backdrop-blur-md md:flex"
+			class="sticky top-0 z-20 hidden h-[54px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-frosted)] px-6 md:flex"
 		>
 			<div class="flex min-w-0 items-center gap-2 text-[13.5px]">
 				<span class="shrink-0 font-medium text-[var(--text-muted)]">Proofline</span>
@@ -406,11 +446,15 @@
 						Settings
 					</a>
 					<span class="shrink-0 text-[var(--border-strong)]">/</span>
-					<span class="truncate font-semibold tracking-tight text-[var(--text-primary)]">
+					<span
+						class="truncate font-display text-[16px] font-semibold tracking-tight text-[var(--text-primary)]"
+					>
 						Import &amp; Reconcile
 					</span>
 				{:else}
-					<span class="truncate font-semibold tracking-tight text-[var(--text-primary)]">
+					<span
+						class="truncate font-display text-[16px] font-semibold tracking-tight text-[var(--text-primary)]"
+					>
 						{currentSectionLabel}
 					</span>
 				{/if}
@@ -588,7 +632,7 @@
 
 		<!-- Mobile Native Frosted Topbar -->
 		<header
-			class="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-frosted)] px-3.5 pt-[max(8px,env(safe-area-inset-top))] pb-2 backdrop-blur-md md:hidden"
+			class="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-frosted)] px-3.5 pt-[max(8px,env(safe-area-inset-top))] pb-2 md:hidden"
 		>
 			<div class="flex min-w-0 items-center gap-2">
 				<span class="truncate text-[18px] font-semibold tracking-tight text-[var(--text-primary)]">
@@ -638,7 +682,7 @@
 		</header>
 
 		<!-- Main Full-Width Page Container -->
-		<main class="w-full min-w-0 flex-1 px-4 py-4 md:px-7 md:py-5">
+		<main class="w-full min-w-0 flex-1 px-4 py-4 md:px-6 md:py-4">
 			{@render children()}
 		</main>
 	</div>
@@ -646,7 +690,7 @@
 	<!-- Mobile 5-Tab Thumb-Zone Bottom Bar -->
 	<nav
 		aria-label="Mobile navigation"
-		class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border-hairline)] bg-[var(--bg-raised)]/95 px-1 pt-1 pb-[max(6px,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+		class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border-hairline)] bg-[var(--bg-raised)] px-1 pt-1 pb-[max(6px,env(safe-area-inset-bottom))] md:hidden"
 	>
 		{#each mobilePrimaryNav as item (item.href)}
 			{const Icon = $derived(item.icon)}
@@ -661,11 +705,13 @@
 				{#if active}
 					<span
 						aria-hidden="true"
-						class="absolute top-0 h-[2px] w-5 rounded-full bg-[var(--text-primary)]"
+						class="absolute top-0 h-[2px] w-5 rounded-full bg-[var(--accent)]"
 					></span>
 				{/if}
 				<Icon class="size-[18px]" aria-hidden="true" />
-				<span class="text-[10.5px] font-medium tracking-tight">{item.shortLabel}</span>
+				<span class="font-mono text-[9px] font-semibold tracking-[0.1em] uppercase">
+					{item.shortLabel}
+				</span>
 			</a>
 		{/each}
 
@@ -690,11 +736,11 @@
 			}
 				<span
 					aria-hidden="true"
-					class="absolute top-0 h-[2px] w-5 rounded-full bg-[var(--text-primary)]"
+					class="absolute top-0 h-[2px] w-5 rounded-full bg-[var(--accent)]"
 				></span>
 			{/if}
 			<Ellipsis class="size-[18px]" aria-hidden="true" />
-			<span class="text-[10.5px] font-medium tracking-tight">More</span>
+			<span class="font-mono text-[9px] font-semibold tracking-[0.1em] uppercase">More</span>
 			{#if navCounts.pendingReview > 0}
 				<span
 					aria-label="{navCounts.pendingReview} pending review items"

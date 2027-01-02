@@ -202,7 +202,7 @@
 		<div class="p-4 md:px-5 md:py-4">
 			<div class="text-[11.5px] font-medium text-[var(--text-muted)]">Submitted ({rangeTitle})</div>
 			<div
-				class="mt-1 text-[26px] leading-none font-semibold text-[var(--text-primary)] tabular-nums md:text-[30px]"
+				class="mt-1 font-display text-[31px] leading-none font-semibold text-[var(--text-primary)] tabular-nums md:text-[30px]"
 			>
 				{d.cohortSummary.submittedCount}
 			</div>
@@ -222,7 +222,7 @@
 		<div class="p-4 md:px-5 md:py-4">
 			<div class="text-[11.5px] font-medium text-[var(--text-muted)]">Meaningful response rate</div>
 			<div
-				class="mt-1 text-[26px] leading-none font-semibold text-[var(--text-primary)] tabular-nums md:text-[30px]"
+				class="mt-1 font-display text-[31px] leading-none font-semibold text-[var(--text-primary)] tabular-nums md:text-[30px]"
 			>
 				{d.cohortSummary.submittedCount > 0 ? `${d.cohortSummary.responseRatePct}%` : '—'}
 			</div>
@@ -235,7 +235,7 @@
 		<div class="p-4 md:px-5 md:py-4">
 			<div class="text-[11.5px] font-medium text-[var(--text-muted)]">Interview rate</div>
 			<div
-				class="mt-1 text-[26px] leading-none font-semibold text-[var(--text-primary)] tabular-nums md:text-[30px]"
+				class="mt-1 font-display text-[31px] leading-none font-semibold text-[var(--text-primary)] tabular-nums md:text-[30px]"
 			>
 				{d.cohortSummary.submittedCount > 0 ? `${d.cohortSummary.interviewRatePct}%` : '—'}
 			</div>
@@ -248,7 +248,7 @@
 		<div class="p-4 md:px-5 md:py-4">
 			<div class="text-[11.5px] font-medium text-[var(--text-muted)]">Offers / Accepted</div>
 			<div
-				class="mt-1 text-[26px] leading-none font-semibold tabular-nums md:text-[30px] {d
+				class="mt-1 font-display text-[31px] leading-none font-semibold tabular-nums md:text-[30px] {d
 					.cohortSummary.offerCount > 0
 					? 'text-[var(--chart-positive)]'
 					: 'text-[var(--text-primary)]'}"
@@ -491,7 +491,7 @@
 				<div class="text-[11.5px] font-medium text-[var(--text-muted)]">
 					Attempts ({rangeTitle})
 				</div>
-				<div class="mt-1 text-[24px] leading-none font-semibold tabular-nums">
+				<div class="mt-1 font-display text-[28px] leading-none font-semibold tabular-nums">
 					{p.totalAttempts}
 				</div>
 				<p class="mt-1 text-[11.5px] text-[var(--text-secondary)]">
@@ -501,7 +501,7 @@
 
 			<div class="p-4">
 				<div class="text-[11.5px] font-medium text-[var(--text-muted)]">Lifetime bank read</div>
-				<div class="mt-1 text-[24px] leading-none font-semibold tabular-nums">
+				<div class="mt-1 font-display text-[28px] leading-none font-semibold tabular-nums">
 					{p.practicedOverallCount}
 					<span class="text-[15px] text-[var(--text-muted)]">/ {p.totalItems}</span>
 				</div>
@@ -517,7 +517,7 @@
 				<div class="text-[11.5px] font-medium text-[var(--text-muted)]">
 					Self-reported confidence
 				</div>
-				<div class="mt-1 text-[24px] leading-none font-semibold tabular-nums">
+				<div class="mt-1 font-display text-[28px] leading-none font-semibold tabular-nums">
 					{p.avgConfidence > 0 ? `${p.avgConfidence}/5` : '—'}
 				</div>
 				<p class="mt-1 text-[11.5px] text-[var(--text-secondary)] tabular-nums">
@@ -535,7 +535,8 @@
 			<div class="p-4">
 				<div class="text-[11.5px] font-medium text-[var(--text-muted)]">Review due</div>
 				<div
-					class="mt-1 text-[24px] leading-none font-semibold tabular-nums {p.dueReviewCount > 0
+					class="mt-1 font-display text-[28px] leading-none font-semibold tabular-nums {p.dueReviewCount >
+					0
 						? 'text-[var(--status-warning-fg)]'
 						: 'text-[var(--text-primary)]'}"
 				>

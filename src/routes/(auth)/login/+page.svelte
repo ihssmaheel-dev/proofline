@@ -13,9 +13,17 @@
 	<title>Sign in — Proofline</title>
 </svelte:head>
 
-<div class="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] px-4 py-12">
+<div
+	class="relative flex min-h-dvh items-center justify-center overflow-hidden bg-[var(--bg-canvas)] px-4 py-12"
+>
+	<span
+		aria-hidden="true"
+		class="pointer-events-none absolute -right-8 -bottom-28 font-display text-[420px] leading-none font-semibold text-[var(--text-primary)] opacity-[0.05] select-none"
+	>
+		P
+	</span>
 	<div
-		class="w-full max-w-[390px] rounded-[var(--radius-lg)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] p-6 shadow-[var(--shadow-md)] sm:p-7"
+		class="relative w-full max-w-[390px] rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-raised)] p-6 shadow-[var(--shadow-md)] sm:p-7"
 	>
 		<div class="flex items-center gap-3">
 			<span
@@ -24,7 +32,9 @@
 				<BrandMark class="size-5" />
 			</span>
 			<div>
-				<h1 class="text-[17px] font-semibold tracking-tight text-[var(--text-primary)]">
+				<h1
+					class="font-display text-[23px] leading-none font-semibold tracking-tight text-[var(--text-primary)]"
+				>
 					Proofline
 				</h1>
 				<p class="text-[12px] text-[var(--text-muted)]">Private single-owner workspace</p>

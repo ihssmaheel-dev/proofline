@@ -30,7 +30,7 @@
 		<BitsDialog.Content
 			data-cs-dialog="true"
 			class={cn(
-				'fixed inset-x-0 bottom-0 z-[60] flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-[var(--border-control)] bg-[var(--bg-elevated)] shadow-[var(--shadow-overlay)] md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:max-h-[86dvh] md:w-[calc(100%-2rem)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[var(--radius-lg)] md:border',
+				'fixed inset-x-0 bottom-0 z-[60] flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[var(--radius-lg)] border-t border-[var(--border-control)] bg-[var(--bg-elevated)] shadow-[var(--shadow-overlay)] md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:max-h-[86dvh] md:w-[calc(100%-2rem)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[var(--radius-lg)] md:border',
 				maxWidth
 			)}
 		>
@@ -43,7 +43,9 @@
 				class="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--border-hairline)] px-4 py-3.5 md:px-5 md:py-4"
 			>
 				<div class="min-w-0">
-					<BitsDialog.Title class="text-[15.5px] font-semibold text-[var(--text-primary)]">
+					<BitsDialog.Title
+						class="font-display text-[19px] font-semibold text-[var(--text-primary)]"
+					>
 						{title}
 					</BitsDialog.Title>
 					{#if description}

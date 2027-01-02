@@ -29,6 +29,7 @@
 		"openapi:generate": "tsx scripts/generate-openapi.ts"
 	},
 	"dependencies": {
+		"@fontsource-variable/fraunces": "^6.0.4",
 		"@fontsource-variable/geist": "6.0.2",
 		"@fontsource-variable/geist-mono": "6.0.2",
 		"@fontsource-variable/mona-sans": "^6.0.2",

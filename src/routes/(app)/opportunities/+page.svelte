@@ -495,7 +495,7 @@
 					<td class="whitespace-nowrap">
 						<div class="flex items-center gap-2">
 							<span
-								class="font-mono text-[13px] font-semibold text-[var(--text-primary)] tabular-nums"
+								class="font-display text-[19px] leading-none font-semibold text-[var(--text-primary)] tabular-nums"
 							>
 								{role.priorityScore}
 							</span>
@@ -608,7 +608,7 @@
 					</div>
 					<div class="flex shrink-0 flex-col items-end gap-1.5">
 						<span
-							class="font-mono text-[14px] font-semibold text-[var(--text-primary)] tabular-nums"
+							class="font-display text-[23px] leading-none font-semibold text-[var(--text-primary)] tabular-nums"
 						>
 							{role.priorityScore}
 						</span>

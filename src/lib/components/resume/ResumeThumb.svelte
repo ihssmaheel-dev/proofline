@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cn } from '#lib/utils/cn';
 	import type { ResumeContent, ResumeStyle } from '#lib/resume/schema';
 	import ResumeSheet from './ResumeSheet.svelte';
 
@@ -53,7 +54,10 @@
 <div
 	bind:this={container}
 	aria-hidden="true"
-	class="relative aspect-[210/297] w-full overflow-hidden border border-[var(--border-hairline)] bg-white shadow-[var(--shadow-sm)] {className}"
+	class={cn(
+		'relative aspect-[210/297] w-full overflow-hidden border border-[var(--border-hairline)] bg-white shadow-[var(--shadow-sm)]',
+		className
+	)}
 >
 	{#if visible}
 		<div

@@ -19,7 +19,7 @@
 
 <header
 	class={cn(
-		'flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border-hairline)] pb-4',
+		'flex flex-wrap items-end justify-between gap-3 border-b-2 border-[var(--border-strong)] pb-3.5',
 		className
 	)}
 >
@@ -27,7 +27,9 @@
 		{#if meta}
 			<div class="mb-1">{@render meta()}</div>
 		{/if}
-		<h1 class="text-[22px] font-semibold tracking-tight text-[var(--text-primary)]">
+		<h1
+			class="font-display text-[27px] leading-tight font-semibold tracking-tight text-[var(--text-primary)]"
+		>
 			{title}
 		</h1>
 		{#if subtitle}

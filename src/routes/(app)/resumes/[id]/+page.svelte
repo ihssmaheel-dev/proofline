@@ -60,7 +60,7 @@
 
 	let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 	let stageEl = $state<HTMLElement | null>(null);
-	let stageWidth = $state(900);
+	let stageWidth = $state(720);
 
 	let historyOpen = $state(false);
 	let shareOpen = $state(false);
@@ -290,6 +290,12 @@
 		}
 	}
 
+	// Measure the stage synchronously after mount so Fit zoom never starts
+	// from the placeholder width and clips the sheet.
+	$effect(() => {
+		if (stageEl) stageWidth = stageEl.clientWidth;
+	});
+
 	onMount(() => {
 		const onVisChange = () => {
 			if (document.visibilityState === 'hidden') void flushAutosave(true);
@@ -365,7 +371,7 @@
 			</Button>
 			<div class="flex min-w-0 items-center gap-2.5 border-l border-border pl-3">
 				<span
-					class="max-w-[130px] truncate text-sm font-semibold text-foreground sm:max-w-[200px]"
+					class="max-w-[170px] truncate font-display text-[17px] leading-none font-semibold text-foreground sm:max-w-[220px]"
 					title={snapshot.title || 'Untitled resume'}
 				>
 					{snapshot.title || 'Untitled resume'}
@@ -593,7 +599,7 @@
 			'preview'
 				? 'flex'
 				: 'hidden lg:flex'}"
-			style="background-image: radial-gradient(var(--border-control) 1px, transparent 1px); background-size: 20px 20px;"
+			style="background-color: #17211c; background-image: radial-gradient(rgba(239, 231, 215, 0.16) 1px, transparent 1px); background-size: 20px 20px;"
 			aria-label="Resume preview"
 		>
 			{#if viewMode === 'preview'}

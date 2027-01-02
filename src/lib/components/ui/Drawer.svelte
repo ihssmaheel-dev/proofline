@@ -71,7 +71,7 @@
 			aria-modal="true"
 			aria-labelledby={titleId}
 			aria-describedby={subtitle ? descId : undefined}
-			class="relative z-10 flex h-[92dvh] w-full flex-col overflow-hidden rounded-t-[20px] border-t border-[var(--border-control)] bg-[var(--bg-elevated)] shadow-[var(--shadow-overlay)] md:h-full md:max-w-[600px] md:rounded-none md:border-t-0 md:border-l"
+			class="relative z-10 flex h-[92dvh] w-full flex-col overflow-hidden rounded-t-[var(--radius-lg)] border-t border-[var(--border-control)] bg-[var(--bg-elevated)] shadow-[var(--shadow-overlay)] md:h-full md:max-w-[600px] md:rounded-none md:border-t-0 md:border-l"
 		>
 			<div class="flex shrink-0 justify-center pt-2.5 pb-1 md:hidden" aria-hidden="true">
 				<div class="h-1 w-9 rounded-full bg-[var(--border-control)]"></div>
@@ -81,7 +81,10 @@
 				class="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5 md:px-5 md:py-4"
 			>
 				<div class="min-w-0">
-					<h2 id={titleId} class="truncate text-[17px] font-semibold text-[var(--text-primary)]">
+					<h2
+						id={titleId}
+						class="truncate font-display text-[19px] font-semibold text-[var(--text-primary)]"
+					>
 						{title}
 					</h2>
 					{#if subtitle}

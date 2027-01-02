@@ -337,7 +337,7 @@
 							rowEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 						}}
 						class={cn(
-							'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors',
+							'inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-1 font-mono text-[10px] font-semibold tracking-[0.08em] uppercase transition-colors',
 							a.task.status === 'done'
 								? 'border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-[var(--status-positive-fg)]'
 								: 'border-[var(--border-control)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'

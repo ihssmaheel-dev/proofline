@@ -86,9 +86,9 @@ export function buildSparklineOption(
 						colorStops: [
 							{
 								offset: 0,
-								color: t.isDark ? 'rgba(96, 165, 250, 0.22)' : 'rgba(29, 78, 216, 0.16)'
+								color: t.isDark ? 'rgba(255, 122, 82, 0.22)' : 'rgba(200, 64, 27, 0.16)'
 							},
-							{ offset: 1, color: 'rgba(29, 78, 216, 0)' }
+							{ offset: 1, color: 'rgba(200, 64, 27, 0)' }
 						]
 					}
 				}
@@ -104,6 +104,7 @@ export function buildMomentumBarLineOption(
 	const labels = weeks.map((w) => `${w.weekStart.slice(5)}${w.isPartialWeek ? '*' : ''}`);
 	const values = weeks.map((w) => w.count);
 	return {
+		color: [t.cobalt2, t.cobalt5],
 		tooltip: {
 			trigger: 'axis',
 			...baseTooltip(t),
@@ -428,7 +429,7 @@ export function buildCategoryRadarOrBarOption(
 							lineStyle: { color: t.cobalt4, width: 2 },
 							itemStyle: { color: t.cobalt4 },
 							areaStyle: {
-								color: t.isDark ? 'rgba(96, 165, 250, 0.20)' : 'rgba(29, 78, 216, 0.16)'
+								color: t.isDark ? 'rgba(255, 122, 82, 0.20)' : 'rgba(200, 64, 27, 0.16)'
 							}
 						}
 					]
@@ -521,8 +522,8 @@ export function buildWeeklyPracticeOption(
 						x2: 0,
 						y2: 1,
 						colorStops: [
-							{ offset: 0, color: t.isDark ? 'rgba(96,165,250,0.22)' : 'rgba(29,78,216,0.16)' },
-							{ offset: 1, color: 'rgba(29,78,216,0)' }
+							{ offset: 0, color: t.isDark ? 'rgba(255,122,82,0.22)' : 'rgba(200,64,27,0.16)' },
+							{ offset: 1, color: 'rgba(200,64,27,0)' }
 						]
 					}
 				}

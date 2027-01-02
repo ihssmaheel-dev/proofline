@@ -229,7 +229,7 @@
 	<title>Resumes · Proofline</title>
 </svelte:head>
 
-<div class="space-y-5">
+<div class="space-y-4">
 	<PageHeader
 		title="Resumes"
 		subtitle="Tailored resume versions for every application — edit, version, export to PDF, or share a private link."
@@ -361,7 +361,7 @@
 					<div class="block bg-[var(--bg-subtle)] p-3 pb-0" aria-hidden="true">
 						{#if resume.content && resume.style}
 							<div class="[&_div]:!rounded-none">
-								<ResumeThumb content={resume.content} style={resume.style} />
+								<ResumeThumb content={resume.content} style={resume.style} class="aspect-[16/10]" />
 							</div>
 						{:else}
 							<div

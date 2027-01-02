@@ -99,7 +99,7 @@
 				<span>{item.shortLabel}</span>
 				{#if item.id === 'import' && pendingReview > 0}
 					<span
-						class="rounded-full border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-1.5 py-px font-mono text-[10.5px] font-semibold text-[var(--status-warning-fg)] tabular-nums"
+						class="rounded-[2px] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-1.5 py-px font-mono text-[10.5px] font-semibold text-[var(--status-warning-fg)] tabular-nums"
 					>
 						{pendingReview}
 					</span>
@@ -131,7 +131,7 @@
 					</span>
 					{#if item.id === 'import' && pendingReview > 0}
 						<span
-							class="rounded-full border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-1.5 py-px font-mono text-[10.5px] font-semibold text-[var(--status-warning-fg)] tabular-nums"
+							class="rounded-[2px] border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-1.5 py-px font-mono text-[10.5px] font-semibold text-[var(--status-warning-fg)] tabular-nums"
 						>
 							{pendingReview}
 						</span>

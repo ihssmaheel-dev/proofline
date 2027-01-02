@@ -15,7 +15,7 @@
 <div
 	class="rounded-[var(--radius-panel)] border border-dashed border-[var(--border-control)] bg-[var(--bg-subtle)]/50 px-6 py-8 text-center"
 >
-	<h3 class="text-[14.5px] font-semibold text-[var(--text-primary)]">{title}</h3>
+	<h3 class="font-display text-[18px] font-semibold text-[var(--text-primary)]">{title}</h3>
 	<p class="mx-auto mt-1.5 max-w-md text-[13px] text-[var(--text-secondary)]">
 		{description}
 	</p>

@@ -705,7 +705,7 @@
 							</span>
 						</div>
 						<span
-							class="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-secondary)] tabular-nums"
+							class="rounded-[2px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-secondary)] tabular-nums"
 						>
 							{colItems.length}
 						</span>
