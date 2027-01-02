@@ -27,6 +27,25 @@
 	--color-brand-hover: var(--brand-hover);
 	--color-brand-fg: var(--brand-fg);
 	--color-accent: var(--accent);
+
+	/* Semantic aliases (shadcn-style names) mapped to Proofline tokens.
+	   Used by the resume builder components ported from the SAF reference. */
+	--color-background: var(--bg-canvas);
+	--color-foreground: var(--text-primary);
+	--color-card: var(--bg-raised);
+	--color-card-foreground: var(--text-primary);
+	--color-popover: var(--bg-elevated);
+	--color-popover-foreground: var(--text-primary);
+	--color-primary: var(--brand);
+	--color-primary-foreground: var(--brand-fg);
+	--color-secondary: var(--bg-subtle);
+	--color-secondary-foreground: var(--text-primary);
+	--color-muted: var(--bg-subtle);
+	--color-muted-foreground: var(--text-muted);
+	--color-border: var(--border-hairline);
+	--color-input: var(--border-control);
+	--color-ring: var(--accent);
+	--color-destructive: var(--status-critical-fg);
 }
 
 @layer base {

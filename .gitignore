@@ -29,6 +29,9 @@ playwright-report
 blob-report
 .screenshots
 
+# Reference archives (never commit)
+saf-resume-builder-main.zip
+
 # SQLite & Private Data Exports
 *.db
 *.db-wal

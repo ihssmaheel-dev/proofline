@@ -18,6 +18,7 @@
 		Moon,
 		Plus,
 		Search,
+		ScrollText,
 		Settings,
 		Sun,
 		Users
@@ -168,6 +169,13 @@
 			shortLabel: 'Apps',
 			icon: FileText,
 			countKey: 'activeApplications' as const
+		},
+		{
+			href: '/resumes',
+			label: 'Resumes',
+			shortLabel: 'Resumes',
+			icon: ScrollText,
+			countKey: null
 		},
 		{ href: '/contacts', label: 'Contacts', shortLabel: 'People', icon: Users, countKey: null },
 		{
@@ -480,6 +488,13 @@
 								<Users class="size-3.5 text-[var(--text-muted)]" />
 								<span>New Contact</span>
 							</DropdownMenu.Item>
+							<DropdownMenu.Item
+								onSelect={() => void goto('/resumes')}
+								class="flex cursor-pointer items-center gap-2 rounded-[var(--radius-xs)] px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--text-primary)] outline-none data-[highlighted]:bg-[var(--bg-hover)]"
+							>
+								<ScrollText class="size-3.5 text-[var(--text-muted)]" />
+								<span>New Resume</span>
+							</DropdownMenu.Item>
 							<DropdownMenu.Separator class="my-1 h-px bg-[var(--border-hairline)]" />
 							<DropdownMenu.Item
 								onSelect={() => void goto('/preparation')}
@@ -661,12 +676,18 @@
 			class="relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] transition-colors {isActive(
 				'/contacts'
 			) ||
+			isActive('/resumes') ||
 			isActive('/insights') ||
 			isActive('/settings')
 				? 'text-[var(--text-primary)]'
 				: 'text-[var(--text-muted)]'}"
 		>
-			{#if isActive('/contacts') || isActive('/insights') || isActive('/settings')}
+			{#if
+				isActive('/contacts') ||
+				isActive('/resumes') ||
+				isActive('/insights') ||
+				isActive('/settings')
+			}
 				<span
 					aria-hidden="true"
 					class="absolute top-0 h-[2px] w-5 rounded-full bg-[var(--text-primary)]"
@@ -691,6 +712,14 @@
 <!-- Mobile More Drawer Sheet -->
 <Dialog bind:open={mobileMoreOpen} title="More workspace" maxWidth="md:max-w-sm">
 	<div class="space-y-2">
+		<a
+			href="/resumes"
+			onclick={() => (mobileMoreOpen = false)}
+			class="flex min-h-[46px] items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3.5 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+		>
+			<ScrollText class="size-4 text-[var(--text-muted)]" />
+			<span>Resumes &amp; PDF Builder</span>
+		</a>
 		<a
 			href="/contacts"
 			onclick={() => (mobileMoreOpen = false)}
@@ -768,6 +797,14 @@
 		>
 			<Plus class="size-4 text-[var(--text-muted)]" />
 			<span>New Contact / Company</span>
+		</a>
+		<a
+			href="/resumes"
+			onclick={() => (quickCreateOpen = false)}
+			class="flex min-h-[46px] items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3.5 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+		>
+			<ScrollText class="size-4 text-[var(--text-muted)]" />
+			<span>New Resume</span>
 		</a>
 		<a
 			href="/preparation"

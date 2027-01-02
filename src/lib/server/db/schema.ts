@@ -73,6 +73,8 @@ export const API_SCOPES = [
 	'tasks:write',
 	'prep:read',
 	'prep:write',
+	'resumes:read',
+	'resumes:write',
 	'email-events:write',
 	'sync-runs:write',
 	'audit:read'
@@ -1113,5 +1115,86 @@ export const prepAttempts = sqliteTable(
 			'chk_prep_attempts_result',
 			sql`${t.resultStatus} IN ('strong', 'needs_review', 'completed', 'passed', 'partial', 'skipped')`
 		)
+	]
+);
+
+/* ------------------------------------------------------------------ */
+/* Resume builder (ported from the SAF resume-builder reference;       */
+/* Proofline conventions: ISO-text timestamps, *_json text columns,    */
+/* optimistic-lock `version`, SHA-256 content hash for autosave dedup) */
+/* ------------------------------------------------------------------ */
+
+export const resumes = sqliteTable(
+	'resumes',
+	{
+		id: idCol(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		title: text('title').notNull().default('Untitled resume'),
+		company: text('company').notNull().default(''),
+		tags: text('tags').notNull().default(''),
+		contentJson: text('content_json').notNull(),
+		styleJson: text('style_json').notNull(),
+		contentHash: text('content_hash').notNull(),
+		version: integer('version').notNull().default(1),
+		createdAt: text('created_at').notNull().$defaultFn(nowIso),
+		updatedAt: text('updated_at').notNull().$defaultFn(nowIso)
+	},
+	(t) => [
+		index('idx_resumes_user_updated').on(t.userId, t.updatedAt),
+		index('idx_resumes_user_company').on(t.userId, t.company),
+		check('chk_resumes_version', sql`${t.version} >= 1`)
+	]
+);
+
+export const RESUME_VERSION_SOURCES = ['manual', 'restore', 'import'] as const;
+export type ResumeVersionSource = (typeof RESUME_VERSION_SOURCES)[number];
+
+export const resumeVersions = sqliteTable(
+	'resume_versions',
+	{
+		id: idCol(),
+		resumeId: text('resume_id')
+			.notNull()
+			.references(() => resumes.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		source: text('source').notNull(),
+		label: text('label').notNull().default('Snapshot'),
+		snapshotJson: text('snapshot_json').notNull(),
+		createdAt: text('created_at').notNull().$defaultFn(nowIso)
+	},
+	(t) => [
+		index('idx_resume_versions_resume_created').on(t.resumeId, t.createdAt),
+		index('idx_resume_versions_user_resume').on(t.userId, t.resumeId),
+		check('chk_resume_versions_source', sql`${t.source} IN ('manual', 'restore', 'import')`)
+	]
+);
+
+export const resumeShares = sqliteTable(
+	'resume_shares',
+	{
+		id: idCol(),
+		resumeId: text('resume_id')
+			.notNull()
+			.references(() => resumes.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		tokenHash: text('token_hash').notNull(),
+		label: text('label').notNull().default('Public link'),
+		passwordHash: text('password_hash'),
+		expiresAt: text('expires_at'),
+		revokedAt: text('revoked_at'),
+		viewCount: integer('view_count').notNull().default(0),
+		lastViewedAt: text('last_viewed_at'),
+		createdAt: text('created_at').notNull().$defaultFn(nowIso)
+	},
+	(t) => [
+		uniqueIndex('uq_resume_shares_token_hash').on(t.tokenHash),
+		index('idx_resume_shares_resume').on(t.resumeId),
+		index('idx_resume_shares_user_resume').on(t.userId, t.resumeId)
 	]
 );

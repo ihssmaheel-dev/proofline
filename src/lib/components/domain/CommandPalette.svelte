@@ -36,6 +36,7 @@
 			href: '/applications',
 			hint: 'Tracker'
 		},
+		{ label: 'Resumes — Tailored versions, PDF & sharing', href: '/resumes', hint: 'Builder' },
 		{ label: 'Contacts — Recruiters, companies & agencies', href: '/contacts', hint: 'Network' },
 		{ label: 'Insights — Funnel, evidence & audit logs', href: '/insights', hint: 'Analytics' },
 		{
