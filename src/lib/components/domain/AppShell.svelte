@@ -4,12 +4,14 @@
 	import { DropdownMenu } from 'bits-ui';
 	import {
 		BarChart3,
+		BookOpenCheck,
 		CalendarCheck2,
 		Check,
 		ChevronLeft,
 		ChevronRight,
 		Compass,
 		Download,
+		Ellipsis,
 		FileText,
 		LogOut,
 		Monitor,
@@ -60,6 +62,7 @@
 	let sidebarCollapsed = $state(false);
 	let commandOpen = $state(false);
 	let quickCreateOpen = $state(false);
+	let mobileMoreOpen = $state(false);
 	let hydrated = $state(false);
 	let theme = $state<'light' | 'dark' | 'system'>('system');
 	let installPromptEvent = $state<BeforeInstallPromptEvent | null>(null);
@@ -146,6 +149,13 @@
 			countKey: 'openTasks' as const
 		},
 		{
+			href: '/preparation',
+			label: 'Daily Preparation',
+			shortLabel: 'Prep',
+			icon: BookOpenCheck,
+			countKey: null
+		},
+		{
 			href: '/opportunities',
 			label: 'Opportunities',
 			shortLabel: 'Roles',
@@ -169,14 +179,23 @@
 		}
 	];
 
+	const mobilePrimaryNav = [
+		navItems[0], // Today
+		navItems[1], // Prep
+		navItems[2], // Roles
+		navItems[3] // Apps
+	];
+
 	let currentSectionLabel = $derived.by(() => {
 		const path = page.url.pathname;
 		if (path.startsWith('/settings')) return 'Settings';
-		if (path.startsWith('/preparation')) return 'Preparation';
 		return navItems.find((item) => isActive(item.href))?.label ?? 'Workspace';
 	});
 
-	let isImportSubroute = $derived(page.url.pathname.startsWith('/settings/import'));
+	let isImportSubroute = $derived(
+		page.url.pathname.startsWith('/settings/import') ||
+			(page.url.pathname === '/settings' && page.url.searchParams.get('tab') === 'import')
+	);
 
 	let syncDotClass = $derived.by(() => {
 		if (navCounts.pendingReview > 0) return 'bg-[var(--status-warning-fg)]';
@@ -312,7 +331,7 @@
 		<div class="space-y-2 border-t border-[var(--border-hairline)] p-2.5">
 			{#if !sidebarCollapsed}
 				<a
-					href="/settings/import"
+					href="/settings?tab=import"
 					class="flex h-7 items-center gap-2 rounded-[var(--radius-xs)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11.5px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-control)] hover:text-[var(--text-primary)]"
 				>
 					<span class="size-1.5 shrink-0 rounded-full {syncDotClass}"></span>
@@ -487,9 +506,7 @@
 							sideOffset={6}
 							class="z-50 min-w-[208px] rounded-[var(--radius-panel)] border border-[var(--border-control)] bg-[var(--bg-elevated)] p-1 shadow-[var(--shadow-md)]"
 						>
-							<div
-								class="px-2.5 py-1 text-[10.5px] font-medium tracking-wider text-[var(--text-muted)] uppercase"
-							>
+							<div class="px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-muted)]">
 								Appearance ({theme})
 							</div>
 							<DropdownMenu.Item
@@ -563,7 +580,7 @@
 					{currentSectionLabel}
 				</span>
 				<a
-					href="/settings/import"
+					href="/settings?tab=import"
 					aria-label={
 						navCounts.pendingReview > 0
 							? `${navCounts.pendingReview} pending import review`
@@ -605,8 +622,8 @@
 			</div>
 		</header>
 
-		<!-- Main Page Gutter -->
-		<main class="mx-auto w-full max-w-[1180px] flex-1 px-3.5 py-3.5 md:px-6 md:py-5">
+		<!-- Main Full-Width Page Container -->
+		<main class="w-full min-w-0 flex-1 px-4 py-4 md:px-7 md:py-5">
 			{@render children()}
 		</main>
 	</div>
@@ -616,7 +633,7 @@
 		aria-label="Mobile navigation"
 		class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--border-hairline)] bg-[var(--bg-raised)]/95 px-1 pt-1 pb-[max(6px,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
 	>
-		{#each navItems as item (item.href)}
+		{#each mobilePrimaryNav as item (item.href)}
 			{const Icon = $derived(item.icon)}
 			{const active = $derived(isActive(item.href))}
 			<a
@@ -634,20 +651,88 @@
 				{/if}
 				<Icon class="size-[18px]" aria-hidden="true" />
 				<span class="text-[10.5px] font-medium tracking-tight">{item.shortLabel}</span>
-				{#if item.href === '/insights' && navCounts.pendingReview > 0}
-					<span
-						aria-label="{navCounts.pendingReview} pending review items"
-						class="absolute top-1 right-[calc(50%-16px)] inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-[var(--status-warning-fg)] px-1 font-mono text-[9.5px] font-semibold text-white tabular-nums"
-					>
-						{navCounts.pendingReview}
-					</span>
-				{/if}
 			</a>
 		{/each}
+
+		<button
+			type="button"
+			onclick={() => (mobileMoreOpen = true)}
+			aria-label="More pages"
+			class="relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] transition-colors {isActive(
+				'/contacts'
+			) ||
+			isActive('/insights') ||
+			isActive('/settings')
+				? 'text-[var(--text-primary)]'
+				: 'text-[var(--text-muted)]'}"
+		>
+			{#if isActive('/contacts') || isActive('/insights') || isActive('/settings')}
+				<span
+					aria-hidden="true"
+					class="absolute top-0 h-[2px] w-5 rounded-full bg-[var(--text-primary)]"
+				></span>
+			{/if}
+			<Ellipsis class="size-[18px]" aria-hidden="true" />
+			<span class="text-[10.5px] font-medium tracking-tight">More</span>
+			{#if navCounts.pendingReview > 0}
+				<span
+					aria-label="{navCounts.pendingReview} pending review items"
+					class="absolute top-1 right-[calc(50%-16px)] inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-[var(--status-warning-fg)] px-1 font-mono text-[9.5px] font-semibold text-white tabular-nums"
+				>
+					{navCounts.pendingReview}
+				</span>
+			{/if}
+		</button>
 	</nav>
 </div>
 
 <CommandPalette bind:open={commandOpen} />
+
+<!-- Mobile More Drawer Sheet -->
+<Dialog bind:open={mobileMoreOpen} title="More workspace" maxWidth="md:max-w-sm">
+	<div class="space-y-2">
+		<a
+			href="/contacts"
+			onclick={() => (mobileMoreOpen = false)}
+			class="flex min-h-[46px] items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3.5 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+		>
+			<Users class="size-4 text-[var(--text-muted)]" />
+			<span>Contacts &amp; Target Companies</span>
+		</a>
+		<a
+			href="/insights"
+			onclick={() => (mobileMoreOpen = false)}
+			class="flex min-h-[46px] items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3.5 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+		>
+			<BarChart3 class="size-4 text-[var(--text-muted)]" />
+			<span>Insights &amp; Evidence</span>
+		</a>
+		<a
+			href="/settings"
+			onclick={() => (mobileMoreOpen = false)}
+			class="flex min-h-[46px] items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3.5 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+		>
+			<Settings class="size-4 text-[var(--text-muted)]" />
+			<span>Settings, API &amp; Import</span>
+		</a>
+		<button
+			type="button"
+			onclick={() => {
+				toggleQuickTheme();
+				mobileMoreOpen = false;
+			}}
+			class="flex min-h-[46px] w-full items-center gap-3 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3.5 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+		>
+			{#if isDarkEffective()}
+				<Sun class="size-4 text-[var(--text-muted)]" />
+				<span>Switch to Light theme</span>
+			{:else}
+				<Moon class="size-4 text-[var(--text-muted)]" />
+				<span>Switch to Dark theme</span>
+			{/if}
+		</button>
+	</div>
+</Dialog>
 
 <!-- Mobile Quick Create Bottom Sheet -->
 <Dialog bind:open={quickCreateOpen} title="Quick create" maxWidth="md:max-w-sm">

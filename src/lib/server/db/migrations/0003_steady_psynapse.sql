@@ -1,0 +1,1 @@
+ALTER TABLE `user_preferences` ADD `offer_target_date` text;

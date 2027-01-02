@@ -14,12 +14,26 @@ export function hashPasscode(passcode: string): string {
 	return `scrypt$${salt}$${derived}`;
 }
 
+export function isSecureRequest(url: URL, request?: Request): boolean {
+	if (url.protocol === 'https:') return true;
+	const forwardedProto = request?.headers
+		.get('x-forwarded-proto')
+		?.split(',')[0]
+		?.trim()
+		.toLowerCase();
+	return forwardedProto === 'https';
+}
+
 export function verifyPasscode(passcode: string, storedHash: string): boolean {
+	if (!passcode) return false;
 	const parts = storedHash.split('$');
 	if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
 	const [, salt, hexDigest] = parts;
-	if (!salt || !hexDigest) return false;
+	if (!salt || !hexDigest || hexDigest.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hexDigest)) {
+		return false;
+	}
 	const expected = Buffer.from(hexDigest, 'hex');
+	if (expected.length === 0) return false;
 	const actual = crypto.scryptSync(passcode, salt, expected.length);
 	if (actual.length !== expected.length) return false;
 	return crypto.timingSafeEqual(actual, expected);

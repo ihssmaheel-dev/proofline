@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, gt } from 'drizzle-orm';
 import type { DbExecutor } from '../db/client';
 import { auditLog, idempotencyKeys, type ActorType } from '../db/schema';
 import { redactValue } from './logger';
@@ -66,6 +66,7 @@ export async function findIdempotencyRecord(
 	routeKey: string,
 	idempotencyKey: string
 ) {
+	const nowIso = new Date().toISOString();
 	const rows = await db
 		.select()
 		.from(idempotencyKeys)
@@ -73,7 +74,8 @@ export async function findIdempotencyRecord(
 			and(
 				eq(idempotencyKeys.userId, userId),
 				eq(idempotencyKeys.routeKey, routeKey),
-				eq(idempotencyKeys.idempotencyKey, idempotencyKey)
+				eq(idempotencyKeys.idempotencyKey, idempotencyKey),
+				gt(idempotencyKeys.expiresAt, nowIso)
 			)
 		)
 		.limit(1);

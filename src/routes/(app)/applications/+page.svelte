@@ -2,13 +2,16 @@
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { DropdownMenu } from 'bits-ui';
 	import {
+		ArrowRightLeft,
 		CalendarClock,
 		ChevronLeft,
 		ChevronRight,
 		Columns3,
 		ExternalLink,
 		List,
+		MoreHorizontal,
 		Plus,
 		Search,
 		X
@@ -19,6 +22,7 @@
 		Dialog,
 		EmptyState,
 		Input,
+		PageHeader,
 		Select,
 		StatusBadge,
 		Textarea,
@@ -34,7 +38,6 @@
 	let dragAppId = $state<string | null>(null);
 	let dragOverColumn = $state<string | null>(null);
 
-	// Modal controlled selects
 	let newStatus = $state('applied');
 	let newWorkMode = $state('unknown');
 
@@ -64,11 +67,11 @@
 	]);
 
 	const boardColumns = [
-		{ id: 'applied', label: 'Applied' },
-		{ id: 'screening', label: 'Screening' },
-		{ id: 'assessment', label: 'Assessment' },
-		{ id: 'interview', label: 'Interview' },
-		{ id: 'offer', label: 'Offer' }
+		{ id: 'applied', label: 'Applied', dot: 'bg-[var(--accent)]' },
+		{ id: 'screening', label: 'Screening', dot: 'bg-[var(--accent)]' },
+		{ id: 'assessment', label: 'Assessment', dot: 'bg-[var(--status-warning-fg)]' },
+		{ id: 'interview', label: 'Interview', dot: 'bg-[var(--accent)]' },
+		{ id: 'offer', label: 'Offer', dot: 'bg-[var(--status-positive-fg)]' }
 	] as const;
 
 	const initialStageOptions: SelectOption[] = [
@@ -86,27 +89,30 @@
 		{ value: 'onsite', label: 'Onsite' }
 	];
 
-	const boardMoveOptions: SelectOption[] = [
+	const boardMoveOptions = [
 		{ value: 'applied', label: 'Applied' },
 		{ value: 'screening', label: 'Screening' },
 		{ value: 'assessment', label: 'Assessment' },
 		{ value: 'interview', label: 'Interview' },
 		{ value: 'offer', label: 'Offer' },
+		{ value: 'accepted', label: 'Accepted' },
 		{ value: 'rejected', label: 'Rejected' },
 		{ value: 'withdrawn', label: 'Withdrawn' }
-	];
+	] as const;
 
 	function buildQueryUrl(overrides: Record<string, string | number | null>) {
 		const sp = new URLSearchParams();
 		const status = overrides.status !== undefined ? overrides.status : data.filters.status;
 		const view = overrides.view !== undefined ? overrides.view : data.filters.view;
 		const q = overrides.q !== undefined ? overrides.q : qInput;
-		const page = overrides.page !== undefined ? overrides.page : 1;
+		const pageNum = overrides.page !== undefined ? overrides.page : 1;
+		const month = overrides.month !== undefined ? overrides.month : data.activeMonth;
 
 		if (status && status !== 'all') sp.set('status', String(status));
 		if (view && view !== 'table') sp.set('view', String(view));
 		if (q && String(q).trim()) sp.set('q', String(q).trim());
-		if (Number(page) > 1) sp.set('page', String(page));
+		if (Number(pageNum) > 1) sp.set('page', String(pageNum));
+		if (view === 'calendar' && month) sp.set('month', String(month));
 
 		const qs = sp.toString();
 		return `/applications${qs ? `?${qs}` : ''}`;
@@ -115,6 +121,24 @@
 	function submitSearch(e: SubmitEvent) {
 		e.preventDefault();
 		void goto(buildQueryUrl({ page: 1 }));
+	}
+
+	function submitBoardMove(appId: string, targetStatus: string) {
+		const formEl = document.getElementById(`move-form-${appId}`) as HTMLFormElement | null;
+		const input = document.getElementById(`move-status-${appId}`) as HTMLInputElement | null;
+		if (formEl && input) {
+			input.value = targetStatus;
+			formEl.requestSubmit();
+		}
+	}
+
+	function dropOnColumn(targetStatus: string) {
+		dragOverColumn = null;
+		if (!dragAppId) return;
+		const item = data.listing.items.find((a) => a.id === dragAppId);
+		dragAppId = null;
+		if (!item || item.status === targetStatus) return;
+		submitBoardMove(item.id, targetStatus);
 	}
 
 	function formatLocalInterview(isoUtc: string) {
@@ -129,25 +153,140 @@
 		}
 	}
 
-	function dropOnColumn(targetStatus: string) {
-		dragOverColumn = null;
-		if (!dragAppId) return;
-		const item = data.listing.items.find((a) => a.id === dragAppId);
-		dragAppId = null;
-		if (!item || item.status === targetStatus) return;
-
-		const formEl = document.getElementById(`move-form-${item.id}`) as HTMLFormElement | null;
-		const input = document.getElementById(`move-status-${item.id}`) as HTMLInputElement | null;
-		if (formEl && input) {
-			input.value = targetStatus;
-			formEl.requestSubmit();
+	function formatTimeOnly(isoUtc: string) {
+		try {
+			return new Intl.DateTimeFormat('en-GB', {
+				timeZone: data.timezone,
+				hour: '2-digit',
+				minute: '2-digit',
+				hour12: false
+			}).format(new Date(isoUtc));
+		} catch {
+			return '';
 		}
 	}
 
-	function setMoveStatusInput(appId: string, nextStatus: string) {
-		const input = document.getElementById(`move-status-${appId}`) as HTMLInputElement | null;
-		if (input) input.value = nextStatus;
+	function utcToLocalDate(isoUtc: string): string {
+		try {
+			const parts = new Intl.DateTimeFormat('en-CA', {
+				timeZone: data.timezone,
+				year: 'numeric',
+				month: '2-digit',
+				day: '2-digit'
+			}).formatToParts(new Date(isoUtc));
+			const y = parts.find((p) => p.type === 'year')?.value ?? '';
+			const m = parts.find((p) => p.type === 'month')?.value ?? '';
+			const d = parts.find((p) => p.type === 'day')?.value ?? '';
+			return y && m && d ? `${y}-${m}-${d}` : isoUtc.slice(0, 10);
+		} catch {
+			return isoUtc.slice(0, 10);
+		}
 	}
+
+	// Real Monthly Calendar Grid Builder
+	interface CalendarDayEvent {
+		id: string;
+		kind: 'interview' | 'task' | 'applied';
+		title: string;
+		subtitle: string;
+		timeLabel?: string;
+		href: string;
+		badge?: string;
+	}
+
+	let selectedDayIso = $derived(data.todayIso);
+
+	function shiftMonth(monthStr: string, delta: number): string {
+		const [y, m] = monthStr.split('-').map(Number);
+		const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+		return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+	}
+
+	let monthHeading = $derived.by(() => {
+		const [y, m] = data.activeMonth.split('-').map(Number);
+		return new Intl.DateTimeFormat('en-US', {
+			timeZone: 'UTC',
+			month: 'long',
+			year: 'numeric'
+		}).format(new Date(Date.UTC(y, m - 1, 15)));
+	});
+
+	let eventsByDate = $derived.by(() => {
+		const map: Record<string, CalendarDayEvent[]> = {};
+		const pushEvent = (dateStr: string, ev: CalendarDayEvent) => {
+			if (!dateStr) return;
+			const list = map[dateStr] ?? [];
+			list.push(ev);
+			map[dateStr] = list;
+		};
+
+		if (data.calendar) {
+			for (const iv of data.calendar.interviews) {
+				const dStr = utcToLocalDate(iv.scheduledAtUtc);
+				pushEvent(dStr, {
+					id: `iv-${iv.id}`,
+					kind: 'interview',
+					title: `${iv.companyName} · ${iv.roundLabel}`,
+					subtitle: `${iv.roleTitle} · ${formatLocalInterview(iv.scheduledAtUtc)}`,
+					timeLabel: formatTimeOnly(iv.scheduledAtUtc),
+					href: `/applications/${iv.applicationId}`,
+					badge: stageLabel(iv.status)
+				});
+			}
+			for (const t of data.calendar.tasks) {
+				if (!t.dueDate) continue;
+				pushEvent(t.dueDate, {
+					id: `task-${t.id}`,
+					kind: 'task',
+					title: t.title,
+					subtitle: t.reason,
+					href:
+						t.linkedEntityType === 'application' && t.linkedEntityId
+							? `/applications/${t.linkedEntityId}`
+							: '/today',
+					badge: 'Due'
+				});
+			}
+			for (const app of data.calendar.appliedEntries ?? []) {
+				if (!app.appliedDate) continue;
+				pushEvent(app.appliedDate, {
+					id: `app-${app.id}`,
+					kind: 'applied',
+					title: `Applied: ${app.companyName}`,
+					subtitle: app.roleTitle,
+					href: `/applications/${app.id}`,
+					badge: stageLabel(app.status)
+				});
+			}
+		}
+
+		return map;
+	});
+
+	let monthCells = $derived.by(() => {
+		const [y, m] = data.activeMonth.split('-').map(Number);
+		const firstOfMonth = new Date(Date.UTC(y, m - 1, 1));
+		const firstDowMonFirst = (firstOfMonth.getUTCDay() + 6) % 7; // Mon=0 .. Sun=6
+		const gridStart = new Date(Date.UTC(y, m - 1, 1 - firstDowMonFirst));
+		const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+		const totalSlots = Math.ceil((firstDowMonFirst + daysInMonth) / 7) * 7;
+
+		return Array.from({ length: totalSlots }, (_, idx) => {
+			const cellDate = new Date(
+				Date.UTC(gridStart.getUTCFullYear(), gridStart.getUTCMonth(), gridStart.getUTCDate() + idx)
+			);
+			const iso = `${cellDate.getUTCFullYear()}-${String(cellDate.getUTCMonth() + 1).padStart(2, '0')}-${String(cellDate.getUTCDate()).padStart(2, '0')}`;
+			return {
+				iso,
+				dayNumber: cellDate.getUTCDate(),
+				inCurrentMonth: cellDate.getUTCMonth() === m - 1,
+				isToday: iso === data.todayIso,
+				events: eventsByDate[iso] ?? []
+			};
+		});
+	});
+
+	let selectedDayEvents = $derived(eventsByDate[selectedDayIso] ?? []);
 </script>
 
 <svelte:head>
@@ -155,21 +294,11 @@
 </svelte:head>
 
 <div class="space-y-5">
-	<!-- Page Header -->
-	<div class="flex flex-wrap items-end justify-between gap-3">
-		<div>
-			<h1
-				class="sr-only text-[20px] font-semibold tracking-tight text-[var(--text-primary)] md:not-sr-only"
-			>
-				Applications
-			</h1>
-			<p class="text-[12.5px] text-[var(--text-secondary)] md:mt-1">
-				Immutable submission history, stage progression, interview dates, and follow-ups.
-			</p>
-		</div>
-
-		<div class="flex flex-wrap items-center gap-2">
-			<!-- Segmented View Switcher -->
+	<PageHeader
+		title="Applications"
+		subtitle="Submission history, Kanban pipeline stages, interview dates, and follow-up schedule."
+	>
+		{#snippet actions()}
 			<div
 				role="group"
 				aria-label="Applications view switcher"
@@ -177,8 +306,9 @@
 			>
 				<a
 					href={buildQueryUrl({ view: 'table', page: 1 })}
+					aria-current={data.filters.view === 'table' ? 'page' : undefined}
 					class={[
-						'inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium transition-colors md:h-7',
+						'inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium',
 						data.filters.view === 'table'
 							? 'bg-[var(--bg-raised)] text-[var(--text-primary)] shadow-[var(--shadow-sm)]'
 							: 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -189,8 +319,9 @@
 				</a>
 				<a
 					href={buildQueryUrl({ view: 'board', page: 1 })}
+					aria-current={data.filters.view === 'board' ? 'page' : undefined}
 					class={[
-						'inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium transition-colors md:h-7',
+						'inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium',
 						data.filters.view === 'board'
 							? 'bg-[var(--bg-raised)] text-[var(--text-primary)] shadow-[var(--shadow-sm)]'
 							: 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -201,8 +332,9 @@
 				</a>
 				<a
 					href={buildQueryUrl({ view: 'calendar', page: 1 })}
+					aria-current={data.filters.view === 'calendar' ? 'page' : undefined}
 					class={[
-						'inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium transition-colors md:h-7',
+						'inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium',
 						data.filters.view === 'calendar'
 							? 'bg-[var(--bg-raised)] text-[var(--text-primary)] shadow-[var(--shadow-sm)]'
 							: 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -217,8 +349,8 @@
 				<Plus class="size-4" />
 				<span>Record application</span>
 			</Button>
-		</div>
-	</div>
+		{/snippet}
+	</PageHeader>
 
 	{#if form?.error}
 		<div
@@ -229,13 +361,15 @@
 		</div>
 	{/if}
 
-	<!-- 3-Cell Metric Strip -->
+	<!-- Compact 3-Cell Pipeline Strip -->
 	<div
 		class="grid grid-cols-3 overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] shadow-[var(--shadow-sm)]"
 	>
-		<div class="px-3 py-3 md:px-4 md:py-3.5">
+		<div class="px-3.5 py-3 md:px-4">
 			<div class="text-[11px] font-medium text-[var(--text-muted)]">Active Pipeline</div>
-			<div class="mt-0.5 text-[18px] font-semibold tracking-tight tabular-nums md:text-[21px]">
+			<div
+				class="mt-0.5 font-mono text-[18px] font-semibold tracking-tight tabular-nums md:text-[21px]"
+			>
 				{counts.active ?? 0}
 			</div>
 			<div class="hidden text-[11.5px] text-[var(--text-secondary)] tabular-nums md:block">
@@ -243,13 +377,15 @@
 			</div>
 		</div>
 
-		<div class="relative px-3 py-3 md:px-4 md:py-3.5">
+		<div class="relative px-3.5 py-3 md:px-4">
 			<div
 				aria-hidden="true"
 				class="absolute top-3 bottom-3 left-0 w-px bg-[var(--border-hairline)]"
 			></div>
 			<div class="text-[11px] font-medium text-[var(--text-muted)]">Total Submitted</div>
-			<div class="mt-0.5 text-[18px] font-semibold tracking-tight tabular-nums md:text-[21px]">
+			<div
+				class="mt-0.5 font-mono text-[18px] font-semibold tracking-tight tabular-nums md:text-[21px]"
+			>
 				{submittedTotal}
 			</div>
 			<div class="hidden text-[11.5px] text-[var(--text-secondary)] tabular-nums md:block">
@@ -257,13 +393,15 @@
 			</div>
 		</div>
 
-		<div class="relative px-3 py-3 md:px-4 md:py-3.5">
+		<div class="relative px-3.5 py-3 md:px-4">
 			<div
 				aria-hidden="true"
 				class="absolute top-3 bottom-3 left-0 w-px bg-[var(--border-hairline)]"
 			></div>
 			<div class="text-[11px] font-medium text-[var(--text-muted)]">Saved Drafts</div>
-			<div class="mt-0.5 text-[18px] font-semibold tracking-tight tabular-nums md:text-[21px]">
+			<div
+				class="mt-0.5 font-mono text-[18px] font-semibold tracking-tight tabular-nums md:text-[21px]"
+			>
 				{counts.saved ?? 0}
 			</div>
 			<div class="hidden text-[11.5px] text-[var(--text-secondary)] tabular-nums md:block">
@@ -272,31 +410,30 @@
 		</div>
 	</div>
 
-	<!-- Underline Stage Filter Tabs -->
-	<div
-		aria-label="Filter applications by stage"
-		class="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-[var(--border-hairline)]"
-	>
-		{#each stageTabs as tab (tab.id)}
-			{const isActive = $derived(data.filters.status === tab.id)}
-			<a
-				href={buildQueryUrl({ status: tab.id, page: 1 })}
-				aria-current={isActive ? 'page' : undefined}
-				class={[
-					'shrink-0 border-b-2 px-2.5 py-2 text-[12.5px] font-medium whitespace-nowrap',
-					isActive
-						? 'border-[var(--text-primary)] text-[var(--text-primary)]'
-						: 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-				]}
-			>
-				{tab.label}
-				<span class="ml-1 text-[11px] text-[var(--text-muted)] tabular-nums">({tab.count})</span>
-			</a>
-		{/each}
-	</div>
-
-	<!-- Search Toolbar (shown outside Calendar view) -->
+	<!-- Underline Stage Filter Tabs (for List & Board) -->
 	{#if data.filters.view !== 'calendar'}
+		<div
+			aria-label="Filter applications by stage"
+			class="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-[var(--border-hairline)]"
+		>
+			{#each stageTabs as tab (tab.id)}
+				{const isActive = $derived(data.filters.status === tab.id)}
+				<a
+					href={buildQueryUrl({ status: tab.id, page: 1 })}
+					aria-current={isActive ? 'page' : undefined}
+					class={[
+						'shrink-0 border-b-2 px-2.5 py-2 text-[12.5px] font-medium whitespace-nowrap',
+						isActive
+							? 'border-[var(--text-primary)] text-[var(--text-primary)]'
+							: 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+					]}
+				>
+					{tab.label}
+					<span class="ml-1 text-[11px] text-[var(--text-muted)] tabular-nums">({tab.count})</span>
+				</a>
+			{/each}
+		</div>
+
 		<form onsubmit={submitSearch} class="flex flex-wrap items-center gap-2">
 			<Input
 				type="search"
@@ -313,7 +450,7 @@
 			{#if data.filters.q}
 				<a
 					href={buildQueryUrl({ q: '', page: 1 })}
-					class="inline-flex h-10 items-center gap-1 rounded-[var(--radius-control)] px-2.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] md:h-9"
+					class="inline-flex h-9 items-center gap-1 rounded-[var(--radius-control)] px-2.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
 				>
 					<X class="size-3.5" />
 					<span>Clear</span>
@@ -322,111 +459,220 @@
 		</form>
 	{/if}
 
-	<!-- VIEW 1: CALENDAR / INTERVIEW SCHEDULE -->
+	<!-- VIEW 1: PROPER MONTHLY CALENDAR GRID + DAY AGENDA -->
 	{#if data.filters.view === 'calendar' && data.calendar}
-		<div class="grid gap-5 lg:grid-cols-2">
+		<div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
 			<section
+				aria-label="Monthly application and interview calendar"
 				class="overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] shadow-[var(--shadow-sm)]"
 			>
-				<div class="border-b border-[var(--border-hairline)] px-4 py-3">
-					<h2 class="text-[13.5px] font-semibold">Interviews & Scheduled Sessions</h2>
-					<p class="text-[11.5px] text-[var(--text-muted)]">
-						Converted to owner timezone: {data.timezone}
-					</p>
-				</div>
-				{#if data.calendar.interviews.length === 0}
-					<div class="p-4">
-						<EmptyState
-							title="No interviews scheduled yet"
-							description="Record an interview on any application detail page to see dual-timezone times here."
-						/>
+				<div
+					class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3"
+				>
+					<div class="flex items-center gap-2">
+						<a
+							href={buildQueryUrl({ view: 'calendar', month: shiftMonth(data.activeMonth, -1) })}
+							aria-label="Previous month"
+							class="inline-flex size-8 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--bg-raised)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+						>
+							<ChevronLeft class="size-4" />
+						</a>
+						<h2
+							class="min-w-[140px] text-center text-[15px] font-semibold text-[var(--text-primary)]"
+						>
+							{monthHeading}
+						</h2>
+						<a
+							href={buildQueryUrl({ view: 'calendar', month: shiftMonth(data.activeMonth, 1) })}
+							aria-label="Next month"
+							class="inline-flex size-8 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--bg-raised)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+						>
+							<ChevronRight class="size-4" />
+						</a>
+						<a
+							href={buildQueryUrl({ view: 'calendar', month: data.todayIso.slice(0, 7) })}
+							class="ml-1 inline-flex h-8 items-center rounded-[var(--radius-control)] border border-[var(--border-control)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+						>
+							Today
+						</a>
 					</div>
-				{:else}
-					<ul class="divide-y divide-[var(--border-hairline)]">
-						{#each data.calendar.interviews as item (item.id)}
-							<li class="px-4 py-3 transition-colors hover:bg-[var(--bg-hover)]">
-								<div class="flex flex-wrap items-center justify-between gap-2">
-									<div>
-										<a
-											href={`/applications/${item.applicationId}`}
-											class="text-[13px] font-semibold text-[var(--text-primary)] hover:underline"
-										>
-											{item.companyName} — {item.roleTitle}
-										</a>
-										<div class="text-[12px] text-[var(--text-secondary)]">
-											{item.roundLabel} · {item.format}
-										</div>
-									</div>
-									<StatusBadge
-										dot
-										tone={
-											item.status === 'scheduled'
-												? 'brand'
-												: item.status === 'completed'
-													? 'positive'
-													: 'neutral'
-										}
+
+					<div class="flex flex-wrap items-center gap-3 text-[11.5px] text-[var(--text-muted)]">
+						<span class="inline-flex items-center gap-1.5">
+							<span class="size-2 rounded-full bg-[var(--accent)]"></span>
+							<span>Interview</span>
+						</span>
+						<span class="inline-flex items-center gap-1.5">
+							<span class="size-2 rounded-full bg-[var(--status-warning-fg)]"></span>
+							<span>Follow-up</span>
+						</span>
+						<span class="inline-flex items-center gap-1.5">
+							<span class="size-2 rounded-full bg-[var(--status-positive-fg)]"></span>
+							<span>Submitted</span>
+						</span>
+					</div>
+				</div>
+
+				<!-- 7-Column Weekday Header -->
+				<div
+					class="grid grid-cols-7 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-center text-[11.5px] font-medium text-[var(--text-muted)]"
+				>
+					{#each ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as dayName (dayName)}
+						<div class="py-2">{dayName}</div>
+					{/each}
+				</div>
+
+				<!-- Calendar Day Grid -->
+				<div class="grid grid-cols-7 divide-x divide-y divide-[var(--border-hairline)]">
+					{#each monthCells as cell (cell.iso)}
+						{const isSelected = $derived(selectedDayIso === cell.iso)}
+						<div
+							class={[
+								'min-h-[84px] p-1.5 transition-colors md:min-h-[112px] md:p-2',
+								!cell.inCurrentMonth && 'bg-[var(--bg-subtle)]/40 opacity-55',
+								isSelected && 'bg-[var(--accent-soft)]/50'
+							]}
+						>
+							<div class="flex items-center justify-between gap-1">
+								<button
+									type="button"
+									onclick={() => (selectedDayIso = cell.iso)}
+									class={[
+										'inline-flex size-6 items-center justify-center rounded-full font-mono text-[11.5px] font-medium tabular-nums transition-colors',
+										cell.isToday
+											? 'bg-[var(--brand)] font-semibold text-[var(--brand-fg)]'
+											: isSelected
+												? 'bg-[var(--accent)] text-white'
+												: 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+									]}
+								>
+									{cell.dayNumber}
+								</button>
+								{#if cell.events.length > 0}
+									<span class="font-mono text-[10px] text-[var(--text-muted)] md:hidden">
+										{cell.events.length}
+									</span>
+								{/if}
+							</div>
+
+							<!-- Compact Event Chips inside cell -->
+							<div class="mt-1 space-y-1">
+								{#each cell.events.slice(0, 3) as ev (ev.id)}
+									<a
+										href={ev.href}
+										title="{ev.title} — {ev.subtitle}"
+										class={[
+											'hidden truncate rounded px-1.5 py-0.5 text-[10.5px] font-medium md:block',
+											ev.kind === 'interview'
+												? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+												: ev.kind === 'task'
+													? 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]'
+													: 'bg-[var(--status-positive-bg)] text-[var(--status-positive-fg)]'
+										]}
 									>
-										{stageLabel(item.status)}
-									</StatusBadge>
-								</div>
-								<div class="mt-2 font-mono text-[11.5px] text-[var(--text-secondary)]">
-									{formatLocalInterview(item.scheduledAtUtc)} ({data.timezone})
-								</div>
-								<div class="text-[11px] text-[var(--text-muted)]">
-									Original slot: {item.originalDateTimeText}
-								</div>
-							</li>
-						{/each}
-					</ul>
-				{/if}
+										{ev.timeLabel ? `${ev.timeLabel} ${ev.title}` : ev.title}
+									</a>
+								{/each}
+								{#if cell.events.length > 3}
+									<button
+										type="button"
+										onclick={() => (selectedDayIso = cell.iso)}
+										class="hidden px-1 text-[10px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] md:block"
+									>
+										+{cell.events.length - 3} more
+									</button>
+								{/if}
+							</div>
+						</div>
+					{/each}
+				</div>
 			</section>
 
-			<section
-				class="overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] shadow-[var(--shadow-sm)]"
-			>
-				<div class="border-b border-[var(--border-hairline)] px-4 py-3">
-					<h2 class="text-[13.5px] font-semibold">Open Follow-up & Application Tasks</h2>
-					<p class="text-[11.5px] text-[var(--text-muted)]">Ordered chronologically by due date</p>
-				</div>
-				{#if data.calendar.tasks.length === 0}
-					<div class="p-4">
-						<EmptyState
-							title="No open follow-up dates"
-							description="Marking an application submitted automatically schedules a follow-up reminder."
-						/>
+			<!-- Day Detail Sidebar & Upcoming Schedule -->
+			<aside class="space-y-4">
+				<section
+					class="overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] shadow-[var(--shadow-sm)]"
+				>
+					<div class="border-b border-[var(--border-hairline)] px-4 py-3">
+						<div class="text-[12px] font-medium text-[var(--accent)] tabular-nums">
+							{selectedDayIso} ({data.timezone})
+						</div>
+						<h3 class="mt-0.5 text-[14px] font-semibold text-[var(--text-primary)]">
+							Selected Day Agenda
+						</h3>
 					</div>
-				{:else}
-					<ul class="divide-y divide-[var(--border-hairline)]">
-						{#each data.calendar.tasks as t (t.id)}
-							<li class="px-4 py-3 transition-colors hover:bg-[var(--bg-hover)]">
-								<div class="flex items-center justify-between gap-2">
-									<div class="text-[13px] font-medium text-[var(--text-primary)]">{t.title}</div>
-									<span class="font-mono text-[11.5px] text-[var(--text-muted)] tabular-nums">
-										Due {t.dueDate ?? 'Unscheduled'}
-									</span>
-								</div>
-								<p class="mt-0.5 text-[12px] text-[var(--text-secondary)]">{t.reason}</p>
-								{#if t.linkedEntityType === 'application' && t.linkedEntityId}
+
+					{#if selectedDayEvents.length === 0}
+						<p class="p-4 text-[12.5px] text-[var(--text-muted)]">
+							No interviews, submissions, or reminders on {selectedDayIso}. Click any marked date in
+							the grid to inspect.
+						</p>
+					{:else}
+						<ul class="divide-y divide-[var(--border-hairline)]">
+							{#each selectedDayEvents as ev (ev.id)}
+								<li class="px-4 py-3 hover:bg-[var(--bg-hover)]">
+									<div class="flex items-start justify-between gap-2">
+										<a
+											href={ev.href}
+											class="text-[13px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] hover:underline"
+										>
+											{ev.title}
+										</a>
+										{#if ev.badge}
+											<StatusBadge
+												tone={
+													ev.kind === 'interview'
+														? 'brand'
+														: ev.kind === 'task'
+															? 'warning'
+															: 'positive'
+												}
+											>
+												{ev.badge}
+											</StatusBadge>
+										{/if}
+									</div>
+									<p class="mt-0.5 text-[12px] text-[var(--text-secondary)]">{ev.subtitle}</p>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</section>
+
+				<section
+					class="overflow-hidden rounded-[var(--radius-surface)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] shadow-[var(--shadow-sm)]"
+				>
+					<div class="border-b border-[var(--border-hairline)] px-4 py-3">
+						<h3 class="text-[13.5px] font-semibold text-[var(--text-primary)]">
+							Upcoming Interviews ({data.calendar.interviews.length})
+						</h3>
+					</div>
+					{#if data.calendar.interviews.length === 0}
+						<p class="p-4 text-[12.5px] text-[var(--text-muted)]">No interviews scheduled yet.</p>
+					{:else}
+						<ul class="divide-y divide-[var(--border-hairline)]">
+							{#each data.calendar.interviews.slice(0, 6) as iv (iv.id)}
+								<li class="px-4 py-2.5 text-[12.5px]">
 									<a
-										href={`/applications/${t.linkedEntityId}`}
-										class="mt-1 inline-block text-[12px] font-medium text-[var(--accent)] hover:underline"
+										href="/applications/{iv.applicationId}"
+										class="font-medium text-[var(--text-primary)] hover:text-[var(--accent)] hover:underline"
 									>
-										Open application ->
+										{iv.companyName} · {iv.roundLabel}
 									</a>
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</section>
+									<div class="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+										{formatLocalInterview(iv.scheduledAtUtc)}
+									</div>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</section>
+			</aside>
 		</div>
 
-		<!-- VIEW 2: STAGE PROGRESSION BOARD -->
+		<!-- VIEW 2: PROPER HORIZONTAL KANBAN BOARD -->
 	{:else if data.filters.view === 'board'}
-		<div
-			class="no-scrollbar flex gap-3 overflow-x-auto pb-2 md:grid md:grid-cols-5 md:overflow-visible"
-		>
+		<div class="flex gap-3 overflow-x-auto pb-3 lg:grid lg:grid-cols-5 lg:overflow-visible">
 			{#each boardColumns as col (col.id)}
 				{const colItems = $derived(data.listing.items.filter((a) => a.status === col.id))}
 				<div
@@ -441,29 +687,38 @@
 					}}
 					ondrop={() => dropOnColumn(col.id)}
 					class={[
-						'flex min-h-[240px] w-[260px] shrink-0 flex-col gap-2.5 rounded-[var(--radius-surface)] border p-2.5 transition-colors md:w-auto',
+						'flex min-h-[380px] w-[265px] shrink-0 flex-col rounded-[var(--radius-surface)] border transition-colors lg:w-auto lg:min-w-0',
 						dragOverColumn === col.id
 							? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-							: 'border-[var(--border-hairline)] bg-[var(--bg-subtle)]'
+							: 'border-[var(--border-hairline)] bg-[var(--bg-subtle)]/75'
 					]}
 				>
-					<div class="flex items-center justify-between px-1 py-0.5">
-						<span class="text-[12px] font-semibold text-[var(--text-secondary)]">
-							{col.label}
-						</span>
+					<!-- Sticky Kanban Lane Header -->
+					<div
+						class="flex items-center justify-between border-b border-[var(--border-hairline)] px-3 py-2.5"
+					>
+						<div class="flex items-center gap-2">
+							<span class="size-2 rounded-full {col.dot}" aria-hidden="true"></span>
+							<span class="text-[12.5px] font-semibold text-[var(--text-primary)]">
+								{col.label}
+							</span>
+						</div>
 						<span
-							class="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-muted)] tabular-nums"
+							class="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-secondary)] tabular-nums"
 						>
 							{colItems.length}
 						</span>
 					</div>
 
-					<div class="flex flex-1 flex-col gap-2">
+					<!-- Scrollable Lane Cards -->
+					<div
+						class="flex max-h-[calc(100dvh-320px)] flex-1 flex-col gap-2.5 overflow-y-auto p-2.5"
+					>
 						{#if colItems.length === 0}
 							<div
-								class="flex flex-1 items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border-hairline)] p-4 text-center text-[11.5px] text-[var(--text-muted)]"
+								class="flex min-h-[112px] items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border-hairline)] p-4 text-center text-[11.5px] text-[var(--text-muted)]"
 							>
-								Drop or move here
+								Drop here for {col.label}
 							</div>
 						{:else}
 							{#each colItems as app (app.id)}
@@ -475,31 +730,75 @@
 										dragAppId = null;
 										dragOverColumn = null;
 									}}
-									class="rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] p-3 shadow-[var(--shadow-sm)] transition-colors hover:border-[var(--border-strong)]"
+									class="group cursor-grab rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-[var(--bg-raised)] p-3 shadow-[var(--shadow-sm)] transition-colors hover:border-[var(--border-strong)] active:cursor-grabbing"
 								>
-									<a
-										href={`/applications/${app.id}`}
-										class="block text-[13px] font-semibold text-[var(--text-primary)] hover:underline"
-									>
-										{app.companyNameSnapshot}
-									</a>
-									<div class="mt-0.5 line-clamp-2 text-[12px] text-[var(--text-secondary)]">
-										{app.roleTitleSnapshot}
+									<div class="flex items-start justify-between gap-2">
+										<a
+											href={`/applications/${app.id}`}
+											class="min-w-0 truncate text-[13px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] hover:underline"
+										>
+											{app.companyNameSnapshot}
+										</a>
+
+										<!-- Sleek stage switcher menu (zero cluttered inline select bars) -->
+										<DropdownMenu.Root>
+											<DropdownMenu.Trigger
+												aria-label="Move {app.companyNameSnapshot} to another stage"
+												class="inline-flex size-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-muted)] opacity-80 transition-opacity group-hover:opacity-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+											>
+												<MoreHorizontal class="size-3.5" />
+											</DropdownMenu.Trigger>
+											<DropdownMenu.Portal>
+												<DropdownMenu.Content
+													align="end"
+													sideOffset={4}
+													class="z-50 min-w-[168px] rounded-[var(--radius-panel)] border border-[var(--border-control)] bg-[var(--bg-elevated)] p-1 shadow-[var(--shadow-md)]"
+												>
+													<div class="px-2 py-1 text-[11px] font-medium text-[var(--text-muted)]">
+														Move stage to
+													</div>
+													{#each boardMoveOptions as opt (opt.value)}
+														{#if opt.value !== app.status}
+															<DropdownMenu.Item
+																onSelect={() => submitBoardMove(app.id, opt.value)}
+																class="flex cursor-pointer items-center gap-2 rounded-[4px] px-2 py-1.5 text-[12px] text-[var(--text-primary)] outline-none data-[highlighted]:bg-[var(--bg-hover)]"
+															>
+																<ArrowRightLeft class="size-3 text-[var(--text-muted)]" />
+																<span>{opt.label}</span>
+															</DropdownMenu.Item>
+														{/if}
+													{/each}
+												</DropdownMenu.Content>
+											</DropdownMenu.Portal>
+										</DropdownMenu.Root>
 									</div>
-									<div
-										class="mt-2 flex items-center justify-between font-mono text-[11px] text-[var(--text-muted)]"
+
+									<p
+										class="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-[var(--text-secondary)]"
 									>
-										<span>{app.countrySnapshot ?? 'INTL'}</span>
+										{app.roleTitleSnapshot}
+									</p>
+
+									<div
+										class="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2 text-[11.5px] text-[var(--text-muted)] tabular-nums"
+									>
+										<span>{app.countrySnapshot ?? 'INTL'} · {app.workMode}</span>
 										<span>{app.appliedDate ?? 'Draft'}</span>
 									</div>
 
-									<!-- Hidden form for drag-and-drop & accessible explicit Move -->
+									{#if app.nextTask}
+										<div class="mt-1.5 truncate text-[11px] text-[var(--accent)]">
+											Next: {app.nextTask.dueDate ?? 'Open reminder'}
+										</div>
+									{/if}
+
+									<!-- Hidden form for drag-and-drop & menu submit -->
 									<form
 										id="move-form-{app.id}"
 										method="POST"
 										action="?/moveStage"
 										{@attach enhance()}
-										class="mt-2.5 flex items-center gap-1.5"
+										class="hidden"
 									>
 										<input type="hidden" name="applicationId" value={app.id} />
 										<input type="hidden" name="version" value={app.version} />
@@ -509,14 +808,6 @@
 											name="status"
 											value={app.status}
 										/>
-										<Select
-											size="sm"
-											ariaLabel="Move {app.companyNameSnapshot} {app.roleTitleSnapshot} stage"
-											defaultValue={app.status}
-											onValueChange={(v: string) => setMoveStatusInput(app.id, v)}
-											options={boardMoveOptions}
-										/>
-										<Button type="submit" variant="secondary" size="sm">Move</Button>
 									</form>
 								</div>
 							{/each}

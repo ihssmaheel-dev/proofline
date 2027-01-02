@@ -37,22 +37,31 @@ Tokens live in `src/lib/styles/tokens.css` as CSS custom properties and map dire
 - Critical: `#fb7185` (`--status-critical-bg`: `rgba(251, 113, 133, 0.13)`)
 - Informational: `#60a5fa` (`--status-info-bg`: `rgba(59, 130, 246, 0.14)`)
 
+### Visualization Tokens (`src/lib/styles/tokens.css`)
+
+- Monochromatic cobalt progression: `--chart-cobalt-1` .. `--chart-cobalt-5`
+- Tracks & grid hairlines: `--chart-track`, `--chart-grid`, `--chart-muted`
+- Genuine wins / completed milestones only: `--chart-positive`
+- Restrained Today focus panel wash: `--focus-wash`
+
 All text/background and interactive combinations are checked against WCAG 2.2 AA contrast ratios, and statuses pair color with explicit labels and consistent Lucide icons.
 
 ## Typography & Layout Grid
 
-- **Fonts**: Self-hosted `@fontsource-variable/geist` (`Geist Variable`) and `@fontsource-variable/geist-mono` (`Geist Mono Variable`).
-- **Scale**: Page title `26px–28px` (weight `600`, tight tracking), section headings `17px–18px` (`600`), body `14px–15px`, table rows `14px`, metadata/badges `12px–13px`. Numerical counters, scores, and dates use `font-variant-numeric: tabular-nums`.
-- **Spacing**: `4 / 8 / 12 / 16 / 20 / 24 / 32 / 40px` scale. Control radius `6px–8px`, panel radius `10px–12px`.
+- **Fonts**: Self-hosted `@fontsource-variable/mona-sans` (`Mona Sans Variable`) and `@fontsource-variable/geist-mono` (`Geist Mono Variable`).
+- **Scale**: Page title `22px` (`PageHeader` uniform across all routes), section headings `16px–17px` (`600`), body `14px`, table rows `13px`, metadata/badges `11.5px–12.5px`. Numerical counters, scores, and dates use `font-variant-numeric: tabular-nums`.
+- **Spacing**: `4 / 8 / 12 / 16 / 20 / 24 / 32 / 40px` scale. Control radius `6px–8px`, panel radius `10px–12px`. Thin arrow-free scrollbars (`6px`).
 - **Shell**:
-  - Desktop (`1280px`, `1440px`): collapsible `232px` sidebar (`56px` rail), `56px` sticky topbar with breadcrumbs, `Ctrl/Cmd+K` search palette trigger, sync freshness indicator, single `+ Add` action, and account menu.
+  - Desktop (`1280px`, `1440px`): collapsible `232px` sidebar (`56px` rail) including Today, Daily Preparation, Opportunities, Applications, Contacts, Insights, and Settings; `56px` sticky topbar with breadcrumbs, `Ctrl/Cmd+K` search palette trigger, sync freshness indicator, single `+ New` action, and account menu. Full-width main canvas.
   - Tablet (`768px`): collapsed rail or compact drawer navigation.
-  - Mobile (`390px`): 5-tab bottom bar (`Today`, `Roles`, `Apps`, `People`, `Insights`) plus `+` Quick Create sheet reaching Preparation and entities, `16px` readable inputs, full-sheet detail dialogs, zero horizontal page overflow.
+  - Mobile (`390px`, `320px`): 5-tab bottom bar (`Today`, `Prep`, `Roles`, `Apps`, `More`) plus bottom sheets for secondary screens and `+ Quick Create`, `16px` readable inputs, full-sheet detail dialogs, zero horizontal page overflow.
 
-## Five Main Sections & Daily Preparation
+## Five Main Sections, Daily Preparation & Settings
 
-1. **Today (`/today`)**: Focused Morning Command Center with shared 45-minute budget, compact **Preparation** 4-slot group (`HR / Behavioral`, `Technical`, `Spoken English`, `Coding Practice`), prioritized career actions (`Today's actions` keeping due urgent interviews visible while parking excess stale backlog), 3-metric strip, next interview card, weekly application progress chart, recent activity, and up to 5 verified high-priority leads. Daily practice flow lives in `/preparation` with owner-only completion, revealable answers, follow-up reflection, career evidence links, and mobile Back focus retention.
-2. **Opportunities (`/opportunities`)**: Workhorse filterable table (`Ready`, `Verify first`, `Saved`, `Archive` tabs), multi-criteria filters persisted in URL query params, sticky header, pagination, bulk save/archive, and slide-over/routable detail view with honest score breakdown, visa evidence, and safe `Mark as applied` transaction flow.
-3. **Applications (`/applications`)**: Unified table + optional stage board + interview calendar view over one dataset; immutable timeline events, interview recording (explicit IANA timezone + Asia/Kolkata preview), and offer component breakdown.
-4. **Contacts (`/contacts`)**: Companies, verified public recruiter contacts (`No verified contact` when unconfirmed), verified vs unverified-screenshot agency references, communication log, and human-approved follow-up drafts.
-5. **Insights (`/insights`)**: Submitted-only funnel cohorts (excluding `Saved`), weekly submission velocity alongside isolated 30-day Preparation Practice Metrics, country/visa breakdown, career evidence library (`production` vs `personal`), and research/sync audit log. Settings (`timezone`, targets, integration credentials, spreadsheet & preparation bank import/export, review queue) live under the Settings menu.
+1. **Today (`/today`)**: Focused Morning Command Center with shared 45-minute budget, compact **Preparation** 4-slot matrix, prioritized career actions (`Career Actions` keeping urgent interviews visible while parking excess overdue backlog), next-interview summary, weekly application sparkline (ECharts), recent milestones, collapsible system logs, and up to 3 verified ready leads (with Verify-first kept separate).
+2. **Daily Preparation (`/preparation`)**: Streamlined Q&A reader and custom category workspace with view-answer reveal, 1-click read completion, optional note capture, owner-only custom items/categories, and `/settings?tab=import` bank import link.
+3. **Opportunities (`/opportunities`)**: Workhorse filterable `DataTable` (`Ready`, `Verify first`, `Saved`, `Applied`, `Archive` tabs), multi-criteria filters persisted in URL query params, sticky header, pagination, bulk save/archive, and slide-over/routable detail view with honest score breakdown, visa evidence, and safe `Mark as applied` transaction flow.
+4. **Applications (`/applications`)**: Unified list `DataTable` + 5-column Kanban drag-and-drop board + monthly 7-column calendar view with Selected Day Agenda; immutable timeline events, interview recording (explicit IANA timezone + Asia/Kolkata preview), and offer component breakdown.
+5. **Contacts (`/contacts`)**: Filterable `DataTable` views for verified public recruiter contacts (`No public email` when unconfirmed), company watchlist, and verified vs unverified-screenshot agency references, communication log, and human-approved follow-up drafts.
+6. **Insights (`/insights`)**: Submitted-only funnel cohorts (ECharts trapezoid funnel, excluding `Saved`), weekly submission velocity combo bar+line chart, horizontal grouped country bars + sponsorship donut, isolated 30-day Practice Metrics (calendar heatmap, track coverage chart, 6-week volume trend), tabular Career Evidence Library, and collapsible Data & Audit Operations.
+7. **Settings (`/settings?tab=...`)**: Unified tabbed workspace (`Workspace & Appearance`, `API & MCP Tokens`, `Import & Reconcile`, `Backups & Exports`, `Session Security`) with anchored header and no scroll jumping across tabs.

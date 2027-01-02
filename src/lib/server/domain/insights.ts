@@ -1,6 +1,7 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull } from 'drizzle-orm';
 import type { DbClient } from '../db/client';
 import {
+	applicationEvents,
 	applications,
 	careerEvidence,
 	emailEvents,
@@ -38,6 +39,7 @@ export async function updateUserPreferences(
 		followUpDays: number;
 		secondFollowUpDays: number;
 		dailyActionMinutes: number;
+		offerTargetDate?: string | null;
 		theme: string;
 		density: string;
 		defaultResumeVersion: string;
@@ -74,115 +76,262 @@ export async function updateUserPreferences(
 	return getUserPreferences(db, actor.userId);
 }
 
-export async function getInsightsDashboard(db: DbClient, userId: string) {
+export type InsightsRange = '30d' | '60d' | '90d' | 'all';
+
+export async function getInsightsDashboard(
+	db: DbClient,
+	userId: string,
+	range: InsightsRange = '30d'
+) {
 	const prefs = await getUserPreferences(db, userId);
 	const tz = prefs.timezone;
 	const today = formatDateInZone(new Date(), tz);
+	const nowIso = new Date().toISOString();
 	const { weekStart } = getIsoWeekBounds(today);
 
-	const [allApps, allJobs, evidenceItems, research, syncs, reviews, strategies] = await Promise.all(
-		[
-			db.select().from(applications).where(eq(applications.userId, userId)),
-			db.select().from(jobs).where(eq(jobs.userId, userId)),
-			db
-				.select()
-				.from(careerEvidence)
-				.where(eq(careerEvidence.userId, userId))
-				.orderBy(desc(careerEvidence.updatedAt)),
-			db
-				.select()
-				.from(researchRuns)
-				.where(eq(researchRuns.userId, userId))
-				.orderBy(desc(researchRuns.startedAt))
-				.limit(20),
-			db
-				.select()
-				.from(syncRuns)
-				.where(eq(syncRuns.userId, userId))
-				.orderBy(desc(syncRuns.startedAt))
-				.limit(20),
-			db
-				.select()
-				.from(reviewQueue)
-				.where(and(eq(reviewQueue.userId, userId), eq(reviewQueue.status, 'pending')))
-				.orderBy(desc(reviewQueue.createdAt))
-				.limit(25),
-			db.select().from(searchStrategy).where(eq(searchStrategy.userId, userId))
-		]
-	);
+	const windowDays = range === '30d' ? 30 : range === '60d' ? 60 : range === '90d' ? 90 : null;
+	const rangeStart = windowDays ? addDaysToIsoDate(today, -(windowDays - 1)) : null;
+	const priorEnd = rangeStart ? addDaysToIsoDate(rangeStart, -1) : null;
+	const priorStart = windowDays && priorEnd ? addDaysToIsoDate(priorEnd, -(windowDays - 1)) : null;
 
-	// Exclude `saved` from submitted cohort denominator
-	const submittedApps = allApps.filter((a) => a.status !== 'saved');
-	const submittedCount = submittedApps.length;
-	const missingAppliedDateCount = submittedApps.filter((a) => !a.appliedDate).length;
+	const [
+		allApps,
+		allJobs,
+		evidenceItems,
+		research,
+		syncs,
+		reviews,
+		strategies,
+		transitionEventsRes
+	] = await Promise.all([
+		db
+			.select({
+				id: applications.id,
+				status: applications.status,
+				appliedDate: applications.appliedDate,
+				firstResponseAt: applications.firstResponseAt,
+				countrySnapshot: applications.countrySnapshot
+			})
+			.from(applications)
+			.where(eq(applications.userId, userId)),
+		db
+			.select({
+				id: jobs.id,
+				country: jobs.country,
+				opportunityStage: jobs.opportunityStage,
+				visaCategory: jobs.visaCategory
+			})
+			.from(jobs)
+			.where(eq(jobs.userId, userId)),
+		db
+			.select()
+			.from(careerEvidence)
+			.where(eq(careerEvidence.userId, userId))
+			.orderBy(desc(careerEvidence.updatedAt)),
+		db
+			.select()
+			.from(researchRuns)
+			.where(eq(researchRuns.userId, userId))
+			.orderBy(desc(researchRuns.startedAt))
+			.limit(20),
+		db
+			.select()
+			.from(syncRuns)
+			.where(eq(syncRuns.userId, userId))
+			.orderBy(desc(syncRuns.startedAt))
+			.limit(20),
+		db
+			.select()
+			.from(reviewQueue)
+			.where(and(eq(reviewQueue.userId, userId), eq(reviewQueue.status, 'pending')))
+			.orderBy(desc(reviewQueue.createdAt))
+			.limit(25),
+		db.select().from(searchStrategy).where(eq(searchStrategy.userId, userId)),
+		db
+			.select({ total: count() })
+			.from(applicationEvents)
+			.where(
+				and(
+					eq(applicationEvents.userId, userId),
+					isNotNull(applicationEvents.priorStatus),
+					isNotNull(applicationEvents.newStatus)
+				)
+			)
+	]);
+
+	// Exclude `saved` drafts and guard against future applied dates
+	const allSubmitted = allApps.filter((a) => a.status !== 'saved');
+	const validDatedSubmitted = allSubmitted.filter(
+		(a) => Boolean(a.appliedDate) && a.appliedDate! <= today
+	);
+	const submittedInCohort = rangeStart
+		? validDatedSubmitted.filter((a) => a.appliedDate! >= rangeStart)
+		: allSubmitted.filter((a) => !a.appliedDate || a.appliedDate <= today);
+
+	const submittedCount = submittedInCohort.length;
+	const missingAppliedDateCount = allSubmitted.filter((a) => !a.appliedDate).length;
+	const futureAppliedDateCount = allSubmitted.filter(
+		(a) => Boolean(a.appliedDate) && a.appliedDate! > today
+	).length;
 
 	const progressedStatuses = new Set(['screening', 'assessment', 'interview', 'offer', 'accepted']);
-	const meaningfulReplyCount = submittedApps.filter(
-		(a) => Boolean(a.firstResponseAt) || progressedStatuses.has(a.status) || a.status === 'rejected'
-	).length;
-	const interviewPlusCount = submittedApps.filter((a) =>
-		['interview', 'offer', 'accepted'].includes(a.status)
-	).length;
-	const offerCount = submittedApps.filter((a) => ['offer', 'accepted'].includes(a.status)).length;
+	const isReply = (a: (typeof allSubmitted)[number]) =>
+		Boolean(a.firstResponseAt) || progressedStatuses.has(a.status) || a.status === 'rejected';
+	const isInterview = (a: (typeof allSubmitted)[number]) =>
+		['interview', 'offer', 'accepted'].includes(a.status);
+	const isOffer = (a: (typeof allSubmitted)[number]) => ['offer', 'accepted'].includes(a.status);
 
+	const meaningfulReplyCount = submittedInCohort.filter(isReply).length;
+	const interviewPlusCount = submittedInCohort.filter(isInterview).length;
+	const offerCount = submittedInCohort.filter(isOffer).length;
+
+	// Period comparison ONLY when range is a closed symmetric window (30d / 60d / 90d)
+	const periodComparison =
+		rangeStart && priorStart && priorEnd
+			? (() => {
+					const priorCohort = validDatedSubmitted.filter(
+						(a) => a.appliedDate! >= priorStart && a.appliedDate! <= priorEnd
+					);
+					return {
+						currentStart: rangeStart,
+						currentEnd: today,
+						priorStart,
+						priorEnd,
+						submittedCurrent: submittedCount,
+						submittedPrior: priorCohort.length,
+						repliesCurrent: meaningfulReplyCount,
+						repliesPrior: priorCohort.filter(isReply).length,
+						interviewsCurrent: interviewPlusCount,
+						interviewsPrior: priorCohort.filter(isInterview).length,
+						offersCurrent: offerCount,
+						offersPrior: priorCohort.filter(isOffer).length
+					};
+				})()
+			: null;
+
+	// Strictly submitted-application funnel (opportunities live outside funnel)
 	const funnel = [
-		{
-			stage: 'Verified Opportunities',
-			count: allJobs.filter((j) => j.opportunityStage !== 'archived').length
-		},
 		{ stage: 'Submitted Applications', count: submittedCount },
 		{ stage: 'Meaningful Response', count: meaningfulReplyCount },
 		{ stage: 'Interview Stage', count: interviewPlusCount },
 		{ stage: 'Offer / Accepted', count: offerCount }
 	];
 
-	// 8-week trend with true ISO week bounds
-	const weeklyTrend: Array<{ weekStart: string; count: number }> = [];
-	for (let w = 7; w >= 0; w -= 1) {
+	const statusChangeCount = Number(transitionEventsRes[0]?.total ?? 0);
+	const isSnapshotFunnel = statusChangeCount < meaningfulReplyCount;
+
+	// Weekly trend spanning the selected range cleanly (explicit partial current week)
+	const weekCount = range === '30d' ? 6 : range === '60d' ? 9 : range === '90d' ? 13 : 12;
+	const weeklyTrend: Array<{
+		weekStart: string;
+		weekEnd: string;
+		count: number;
+		isCurrentWeek: boolean;
+		isPartialWeek: boolean;
+	}> = [];
+	for (let w = weekCount - 1; w >= 0; w -= 1) {
 		const wStart = addDaysToIsoDate(weekStart, -w * 7);
 		const wEnd = addDaysToIsoDate(wStart, 6);
 		weeklyTrend.push({
 			weekStart: wStart,
-			count: submittedApps.filter(
-				(a) => a.appliedDate && a.appliedDate >= wStart && a.appliedDate <= wEnd
-			).length
+			weekEnd: wEnd,
+			count: validDatedSubmitted.filter((a) => a.appliedDate! >= wStart && a.appliedDate! <= wEnd)
+				.length,
+			isCurrentWeek: w === 0,
+			isPartialWeek: wEnd > today
 		});
 	}
 
+	// Geography breakdown explicitly separating active vs archived opportunities
+	const activeJobs = allJobs.filter((j) => j.opportunityStage !== 'archived');
+	const archivedJobs = allJobs.filter((j) => j.opportunityStage === 'archived');
+
 	const byCountryMap = new Map<
 		string,
-		{ country: string; jobs: number; apps: number; explicitSponsor: number }
+		{
+			country: string;
+			jobs: number;
+			activeJobs: number;
+			archivedJobs: number;
+			apps: number;
+			explicitSponsor: number;
+			employerPossible: number;
+		}
 	>();
-	for (const j of allJobs) {
-		const key = j.country || 'UNKNOWN';
-		const entry = byCountryMap.get(key) ?? { country: key, jobs: 0, apps: 0, explicitSponsor: 0 };
+	const ensureCountry = (rawCountry: string | null) => {
+		const key = rawCountry || 'UNKNOWN';
+		let entry = byCountryMap.get(key);
+		if (!entry) {
+			entry = {
+				country: key,
+				jobs: 0,
+				activeJobs: 0,
+				archivedJobs: 0,
+				apps: 0,
+				explicitSponsor: 0,
+				employerPossible: 0
+			};
+			byCountryMap.set(key, entry);
+		}
+		return entry;
+	};
+
+	for (const j of activeJobs) {
+		const entry = ensureCountry(j.country);
 		entry.jobs += 1;
+		entry.activeJobs += 1;
 		if (j.visaCategory === 'explicit_role_sponsor') entry.explicitSponsor += 1;
-		byCountryMap.set(key, entry);
+		if (j.visaCategory === 'employer_possible') entry.employerPossible += 1;
 	}
-	for (const a of submittedApps) {
-		const key = a.countrySnapshot || 'UNKNOWN';
-		const entry = byCountryMap.get(key) ?? { country: key, jobs: 0, apps: 0, explicitSponsor: 0 };
+	for (const j of archivedJobs) {
+		const entry = ensureCountry(j.country);
+		entry.jobs += 1;
+		entry.archivedJobs += 1;
+	}
+	for (const a of submittedInCohort) {
+		const entry = ensureCountry(a.countrySnapshot);
 		entry.apps += 1;
-		byCountryMap.set(key, entry);
 	}
 
+	const sponsorshipBreakdown = {
+		explicitSponsor: activeJobs.filter((j) => j.visaCategory === 'explicit_role_sponsor').length,
+		employerPossible: activeJobs.filter((j) => j.visaCategory === 'employer_possible').length,
+		relocationOnly: activeJobs.filter((j) => j.visaCategory === 'relocation_only').length,
+		unknown: activeJobs.filter((j) => j.visaCategory === 'unknown').length,
+		notOffered: activeJobs.filter((j) => j.visaCategory === 'not_offered').length,
+		notNeeded: activeJobs.filter((j) => j.visaCategory === 'not_needed').length,
+		totalActive: activeJobs.length
+	};
+
 	return {
+		range,
+		asOf: nowIso,
+		today,
+		timezone: tz,
+		activeOpportunitiesCount: activeJobs.length,
+		archivedOpportunitiesCount: archivedJobs.length,
 		cohortSummary: {
 			submittedCount,
-			savedExcludedCount: allApps.length - submittedCount,
+			allSubmittedCount: allSubmitted.length,
+			savedExcludedCount: allApps.length - allSubmitted.length,
 			missingAppliedDateCount,
+			futureAppliedDateCount,
 			meaningfulReplyCount,
+			interviewPlusCount,
+			offerCount,
 			responseRatePct:
 				submittedCount > 0 ? Math.round((meaningfulReplyCount / submittedCount) * 1000) / 10 : 0,
 			interviewRatePct:
 				submittedCount > 0 ? Math.round((interviewPlusCount / submittedCount) * 1000) / 10 : 0
 		},
+		periodComparison,
+		isSnapshotFunnel,
 		funnel,
 		weeklyTrend,
 		countryBreakdown: [...byCountryMap.values()].sort(
-			(a, b) => b.jobs + b.apps - (a.jobs + a.apps)
+			(a, b) => b.activeJobs + b.apps - (a.activeJobs + a.apps)
 		),
+		sponsorshipBreakdown,
 		careerEvidence: {
 			production: evidenceItems.filter((e) => e.category === 'production'),
 			personal: evidenceItems.filter((e) => e.category === 'personal'),

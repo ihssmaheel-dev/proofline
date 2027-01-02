@@ -1,5 +1,6 @@
-import { and, asc, desc, eq, isNull, like, or } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, or } from 'drizzle-orm';
 import type { DbClient } from '../db/client';
+import { containsLike } from '../db/like';
 import {
 	agencyReferences,
 	companies,
@@ -20,13 +21,12 @@ export async function listContacts(
 	const conditions = [eq(contacts.userId, userId)];
 	if (filters.verifiedOnly) conditions.push(eq(contacts.isVerified, true));
 	if (filters.q && filters.q.trim()) {
-		const term = `%${filters.q.trim()}%`;
 		conditions.push(
 			or(
-				like(contacts.name, term),
-				like(contacts.roleTitle, term),
-				like(contacts.publicWorkEmail, term),
-				like(companies.name, term)
+				containsLike(contacts.name, filters.q),
+				containsLike(contacts.roleTitle, filters.q),
+				containsLike(contacts.publicWorkEmail, filters.q),
+				containsLike(companies.name, filters.q)
 			)!
 		);
 	}

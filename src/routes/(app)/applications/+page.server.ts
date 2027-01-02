@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { APPLICATION_STATUSES, type ApplicationStatus } from '#lib/server/db/schema';
+import { APPLICATION_STATUSES, applications, type ApplicationStatus } from '#lib/server/db/schema';
 import {
 	createStandaloneApplication,
 	listApplications,
@@ -26,18 +27,43 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const view = viewParam === 'board' || viewParam === 'calendar' ? viewParam : 'table';
 	const q = url.searchParams.get('q') ?? '';
 	const page = Math.max(1, Number(url.searchParams.get('page') ?? '1') || 1);
+	const monthParam = url.searchParams.get('month');
 
-	const [listing, calendar, prefs] = await Promise.all([
-		listApplications(db, actor.userId, { status, q, page, limit: view === 'board' ? 100 : 25 }),
+	const prefs = await getUserPreferences(db, actor.userId);
+	const todayIso = formatDateInZone(new Date(), prefs.timezone);
+	const activeMonth =
+		monthParam && /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : todayIso.slice(0, 7);
+
+	const [listing, rawCalendar, submittedCalendarRows] = await Promise.all([
+		listApplications(db, actor.userId, { status, q, page, limit: view === 'board' ? 120 : 25 }),
 		view === 'calendar' ? listUpcomingCalendarEntries(db, actor.userId) : Promise.resolve(null),
-		getUserPreferences(db, actor.userId)
+		view === 'calendar'
+			? db
+					.select({
+						id: applications.id,
+						companyName: applications.companyNameSnapshot,
+						roleTitle: applications.roleTitleSnapshot,
+						status: applications.status,
+						appliedDate: applications.appliedDate
+					})
+					.from(applications)
+					.where(and(eq(applications.userId, actor.userId), isNotNull(applications.appliedDate)))
+			: Promise.resolve([])
 	]);
+
+	const calendar = rawCalendar
+		? {
+				...rawCalendar,
+				appliedEntries: submittedCalendarRows.filter((a) => Boolean(a.appliedDate))
+			}
+		: null;
 
 	return {
 		listing,
 		calendar,
+		activeMonth,
 		timezone: prefs.timezone,
-		todayIso: formatDateInZone(new Date(), prefs.timezone),
+		todayIso,
 		defaultResumeVersion: prefs.defaultResumeVersion,
 		filters: { status, view, q, page }
 	};

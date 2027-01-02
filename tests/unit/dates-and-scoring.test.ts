@@ -148,3 +148,112 @@ describe('URL safety, canonicalization, and CSV formula escaping', () => {
 		expect(escapeSpreadsheetFormulaCell('Normal Company')).toBe('Normal Company');
 	});
 });
+
+describe('visualization helpers', () => {
+	it('preserves zero counts and marks partial weeks accurately in dot-matrix columns', async () => {
+		const { computeDotMatrixColumns, formatCountDelta } =
+			await import('../../src/lib/components/viz/helpers');
+
+		const res = computeDotMatrixColumns([
+			{
+				weekStart: '2026-11-23',
+				weekEnd: '2026-11-29',
+				count: 0,
+				isCurrentWeek: false,
+				isPartialWeek: false
+			},
+			{
+				weekStart: '2026-11-30',
+				weekEnd: '2026-12-06',
+				count: 4,
+				isCurrentWeek: false,
+				isPartialWeek: false
+			},
+			{
+				weekStart: '2026-12-28',
+				weekEnd: '2027-01-03',
+				count: 2,
+				isCurrentWeek: true,
+				isPartialWeek: true
+			}
+		]);
+
+		expect(res.columns[0].blocksFilled).toBe(0);
+		expect(res.columns[1].blocksFilled).toBe(4);
+		expect(res.columns[2].isPartialWeek).toBe(true);
+		expect(res.columns[2].blocksFilled).toBe(2);
+
+		expect(formatCountDelta(4, 2, 'apps')).toBe('+2 apps vs prior (2)');
+		expect(formatCountDelta(2, 2, 'apps')).toBe('Same as prior period (2 apps)');
+	});
+
+	it('handles 0/0 funnel denominators honestly and aligns heatmap columns Monday-first', async () => {
+		const {
+			computeFunnelMetrics,
+			alignHeatmapColumns,
+			countryDisplayName,
+			isPriorityRegionCountry
+		} = await import('../../src/lib/components/viz/helpers');
+
+		const funnel = computeFunnelMetrics([
+			{ stage: 'Submitted Applications', count: 0 },
+			{ stage: 'Meaningful Response', count: 0 },
+			{ stage: 'Interview Stage', count: 0 },
+			{ stage: 'Offer / Accepted', count: 0 }
+		]);
+		expect(funnel[0].pctOfTop).toBeNull();
+		expect(funnel[1].stepRatioLabel).toBe('—');
+		expect(funnel[2].widthPct).toBe(0);
+
+		const cols = alignHeatmapColumns([
+			{ date: '2026-12-30', attemptsCount: 1, uniqueItemsCount: 1, dayOfWeek: 3, isToday: false },
+			{ date: '2026-12-31', attemptsCount: 2, uniqueItemsCount: 2, dayOfWeek: 4, isToday: true }
+		]);
+		expect(cols).toHaveLength(1);
+		// Wednesday (dayOfWeek=3 -> idx 2) leaves Mon/Tue padded as null
+		expect(cols[0][0]).toBeNull();
+		expect(cols[0][1]).toBeNull();
+		expect(cols[0][2]?.date).toBe('2026-12-30');
+		expect(cols[0][3]?.isToday).toBe(true);
+		expect(cols[0]).toHaveLength(7);
+
+		expect(countryDisplayName('AE')).toBe('UAE');
+		expect(isPriorityRegionCountry('SG')).toBe(true);
+		expect(isPriorityRegionCountry('US')).toBe(false);
+	});
+
+	it('escapes SQL LIKE wildcards, clamps search length, and enforces memory rate limits', async () => {
+		const { escapeLikePattern } = await import('../../src/lib/server/db/like');
+		const { checkMemoryRateLimit } = await import('../../src/lib/server/audit/rate-limit');
+		const { isSecureRequest } = await import('../../src/lib/server/auth/crypto');
+
+		expect(escapeLikePattern('  100%_foo!bar  ')).toBe('100!%!_foo!!bar');
+		expect(escapeLikePattern('x'.repeat(200)).length).toBe(120);
+
+		const key = `unit-mem-rl-${Date.now()}`;
+		expect(checkMemoryRateLimit(key, 2, 60).allowed).toBe(true);
+		expect(checkMemoryRateLimit(key, 2, 60).allowed).toBe(true);
+		expect(checkMemoryRateLimit(key, 2, 60).allowed).toBe(false);
+
+		expect(
+			isSecureRequest(
+				new URL('https://proofline.example.test/today'),
+				new Request('https://proofline.example.test/today')
+			)
+		).toBe(true);
+		expect(
+			isSecureRequest(
+				new URL('http://proofline.example.test/today'),
+				new Request('http://proofline.example.test/today', {
+					headers: { 'x-forwarded-proto': 'https' }
+				})
+			)
+		).toBe(true);
+		expect(
+			isSecureRequest(
+				new URL('http://localhost:5173/today'),
+				new Request('http://localhost:5173/today')
+			)
+		).toBe(false);
+	});
+});

@@ -116,8 +116,17 @@ test('full workspace workflows: Today, Opportunities, Applications, Contacts, In
 
 	await page.getByRole('link', { name: 'Board' }).click();
 	await expect(page).toHaveURL(/view=board/);
+	await expect(page.getByRole('region', { name: 'Applied stage column' })).toBeVisible();
+	await page.screenshot({
+		path: path.join(SCREENSHOT_DIR, 'momentum-applications-board-1440.png')
+	});
 	await page.getByRole('link', { name: 'Calendar' }).click();
 	await expect(page).toHaveURL(/view=calendar/);
+	await expect(page.getByText('Selected Day Agenda')).toBeVisible();
+	await page.waitForTimeout(150);
+	await page.screenshot({
+		path: path.join(SCREENSHOT_DIR, 'momentum-applications-calendar-1440.png')
+	});
 	await page.getByRole('link', { name: 'List' }).click();
 	await expect(page.getByRole('table')).toBeVisible();
 
@@ -143,8 +152,9 @@ test('full workspace workflows: Today, Opportunities, Applications, Contacts, In
 		path: path.join(SCREENSHOT_DIR, 'full-application-detail-1440-light.png')
 	});
 
-	// Verify Import & Reconcile is inside Settings rather than top-level sidebar
+	// Verify Daily Preparation in main sidebar & Import & Reconcile nested under Settings
 	const primarySidebar = page.getByRole('navigation', { name: 'Primary navigation' });
+	await expect(primarySidebar.getByRole('link', { name: /Daily Preparation/i })).toBeVisible();
 	await expect(primarySidebar.getByRole('link', { name: /^Settings/ })).toBeVisible();
 	await expect(primarySidebar.getByRole('link', { name: /Import & Reconcile/i })).toHaveCount(0);
 
@@ -188,16 +198,113 @@ test('full workspace workflows: Today, Opportunities, Applications, Contacts, In
 	await expect(page.getByRole('heading', { name: 'Insights & Career Evidence' })).toBeVisible();
 	await expect(page.getByText(/Cohort denominator:/)).toBeVisible();
 	await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'full-insights-1440-light.png') });
-	await page.getByRole('button', { name: 'Counts' }).click();
+	await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'momentum-insights-1440-light.png') });
+	await page.getByRole('button', { name: 'Data' }).first().click();
 	await expect(page.getByText('Week start (ISO)')).toBeVisible();
+	await page.getByRole('button', { name: 'Chart' }).first().click();
+
+	// Test range selector & collapsible Data & Audit Operations + Evidence lifecycle
+	await page
+		.getByRole('navigation', { name: 'Date range selector' })
+		.getByRole('link', { name: '90d' })
+		.click();
+	await expect(page).toHaveURL(/range=90d/);
+	await page
+		.getByRole('navigation', { name: 'Date range selector' })
+		.getByRole('link', { name: '30d' })
+		.click();
+	await expect(page).toHaveURL(/\/insights$/);
+
+	await page.locator('#audit summary').click();
+	await expect(page.getByText('Recent Sync & Review Status')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Add career evidence' }).click();
+	await page.getByRole('textbox', { name: /Organization or Project/i }).fill('Platform Infra Team');
+	await page.getByRole('textbox', { name: /Title/i }).fill('Deterministic WebSocket Backpressure');
+	await page
+		.getByRole('textbox', { name: /Summary/i })
+		.fill('Bounded consumer queues and added adaptive batching under burst load.');
+	await page.getByRole('button', { name: 'Save evidence' }).click();
+	await expect(page.getByText('Deterministic WebSocket Backpressure').first()).toBeVisible();
+	await page
+		.getByRole('button', { name: 'Delete Deterministic WebSocket Backpressure' })
+		.first()
+		.click();
+	await expect(page.getByText('Deterministic WebSocket Backpressure')).toHaveCount(0);
+
 	const axeInsights = await new AxeBuilder({ page }).analyze();
 	expect(axeInsights.violations).toEqual([]);
 
-	// 6. Settings (unified layout): preferences, one-time API token lifecycle + /settings/import dry-run & commit
+	// Capture Insights across 390/320 Light & 1440/390 Dark
+	await page.evaluate(() => window.scrollTo(0, 0));
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.waitForTimeout(200);
+	const offenders390Light = await page.evaluate(() => {
+		const vw = window.innerWidth;
+		if (document.documentElement.scrollWidth <= vw) return [];
+		return Array.from(document.querySelectorAll('*'))
+			.filter((el) => el.getBoundingClientRect().right > vw + 1)
+			.slice(0, 8)
+			.map(
+				(el) =>
+					`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} (${Math.round(el.getBoundingClientRect().right)}>${vw})`
+			);
+	});
+	expect(offenders390Light).toEqual([]);
+	await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'momentum-insights-390-light.png') });
+
+	await page.setViewportSize({ width: 320, height: 700 });
+	await page.waitForTimeout(200);
+	const offenders320Light = await page.evaluate(() => {
+		const vw = window.innerWidth;
+		if (document.documentElement.scrollWidth <= vw) return [];
+		return Array.from(document.querySelectorAll('*'))
+			.filter((el) => el.getBoundingClientRect().right > vw + 1)
+			.slice(0, 8)
+			.map(
+				(el) =>
+					`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} (${Math.round(el.getBoundingClientRect().right)}>${vw})`
+			);
+	});
+	expect(offenders320Light).toEqual([]);
+	await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'momentum-insights-320-light.png') });
+
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.getByRole('button', { name: /Account and appearance menu/i }).click();
+	await page.getByRole('menuitem', { name: 'Dark theme' }).click();
+	await expect(page.locator('html')).toHaveClass(/dark/);
+	await page.evaluate(() => window.scrollTo(0, 0));
+	await page.waitForTimeout(200);
+	await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'momentum-insights-1440-dark.png') });
+	const axeInsightsDark = await new AxeBuilder({ page }).analyze();
+	expect(axeInsightsDark.violations).toEqual([]);
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.waitForTimeout(200);
+	await expect(
+		page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+	).resolves.toBe(true);
+	await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'momentum-insights-390-dark.png') });
+
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.getByRole('button', { name: /Account and appearance menu/i }).click();
+	await page.getByRole('menuitem', { name: 'Light theme' }).click();
+	await expect(page.locator('html')).not.toHaveClass(/dark/);
+
+	// 6. Settings (unified in-place tabs): preferences, API & MCP tokens, Import & Reconcile
 	await page.goto('/settings');
 	await waitHydrated(page);
 	await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
 	await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'full-settings-top-1440-light.png') });
+
+	// Switch to API & MCP Tokens tab cleanly without header scroll jump
+	await page
+		.getByRole('navigation', { name: 'Settings categories' })
+		.getByRole('link', { name: /API & MCP Tokens/i })
+		.click();
+	await expect(page).toHaveURL(/\/settings\?tab=tokens/);
+	await expect(page.evaluate(() => window.scrollY)).resolves.toBe(0);
+
 	await page.getByLabel(/Token label/i).fill('Playwright Staging CLI');
 	await page.getByRole('button', { name: 'Create scoped token' }).click();
 	await expect(page.getByText(/One-time token created/)).toBeVisible();
@@ -213,7 +320,8 @@ test('full workspace workflows: Today, Opportunities, Applications, Contacts, In
 		.getByRole('navigation', { name: 'Settings categories' })
 		.getByRole('link', { name: /Import & Reconcile/i })
 		.click();
-	await expect(page).toHaveURL(/\/settings\/import/);
+	await expect(page).toHaveURL(/\/settings\?tab=import/);
+	await expect(page.evaluate(() => window.scrollY)).resolves.toBe(0);
 	await waitHydrated(page);
 	await expect(page.getByRole('heading', { name: 'Safe Import & Reconciliation' })).toBeVisible();
 	const csvContent = [
@@ -292,15 +400,26 @@ test('full workspace workflows: Today, Opportunities, Applications, Contacts, In
 
 	await page.goto('/today');
 	await waitHydrated(page);
-	await expect(page.getByRole('heading', { name: 'Preparation' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Daily Preparation' })).toBeVisible();
 	await expect(
 		page.getByText('Describe handling conflicting priorities before a major release.')
 	).toBeVisible();
 	await expect(page.getByText(/PostgreSQL query tuning/)).toHaveCount(0);
 
+	// Test career action completion & undo on /today when an open task exists
+	const openTaskBtn = page.getByRole('button', { name: /^Complete "/ }).first();
+	if ((await openTaskBtn.count()) > 0) {
+		await openTaskBtn.click();
+		const firstUndoBtn = page.getByRole('button', { name: /^Mark ".*" open$/ }).first();
+		await expect(firstUndoBtn).toBeVisible();
+		await firstUndoBtn.click();
+		await expect(page.getByRole('button', { name: /^Complete "/ }).first()).toBeVisible();
+	}
+
 	// Navigate from Today into /preparation with HR-E2E-01 expanded cleanly
 	await page
-		.getByRole('link', { name: /Describe handling conflicting priorities/i })
+		.locator('section[aria-labelledby="today-prep-heading"]')
+		.getByRole('link', { name: 'Practice' })
 		.first()
 		.click();
 	await expect(page).toHaveURL(/\/preparation\?item=HR-E2E-01/);
@@ -339,11 +458,9 @@ test('full workspace workflows: Today, Opportunities, Applications, Contacts, In
 
 	await page.goto('/insights');
 	await waitHydrated(page);
-	await expect(
-		page.getByRole('heading', { name: 'Preparation Practice Metrics (30d)' })
-	).toBeVisible();
+	await expect(page.getByRole('heading', { name: /Preparation Practice Metrics/i })).toBeVisible();
 
-	await page.goto('/settings');
+	await page.goto('/settings?tab=tokens');
 	await waitHydrated(page);
 	await expect(page.getByText('prep:read', { exact: true })).toBeVisible();
 	await expect(page.getByText('prep:write', { exact: true })).toBeVisible();

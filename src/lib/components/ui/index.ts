@@ -7,6 +7,7 @@ export { default as Drawer } from './Drawer.svelte';
 export { default as EmptyState } from './EmptyState.svelte';
 export { default as FileInput } from './FileInput.svelte';
 export { default as Input } from './Input.svelte';
+export { default as PageHeader } from './PageHeader.svelte';
 export { default as Select, type SelectOption } from './Select.svelte';
 export { default as StatusBadge } from './StatusBadge.svelte';
 export { default as Textarea } from './Textarea.svelte';

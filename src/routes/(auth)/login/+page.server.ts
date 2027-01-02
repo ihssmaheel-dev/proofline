@@ -15,7 +15,7 @@ import {
 } from '$app/env/private';
 import { writeAuditLog } from '#lib/server/audit/audit';
 import { checkRateLimit } from '#lib/server/audit/rate-limit';
-import { timingSafeEqualStrings, verifyPasscode } from '#lib/server/auth/crypto';
+import { isSecureRequest, timingSafeEqualStrings, verifyPasscode } from '#lib/server/auth/crypto';
 import {
 	beginOAuthAuthorization,
 	OAUTH_TX_COOKIE_NAME,
@@ -73,7 +73,9 @@ export const actions: Actions = {
 		const redirectTo = sanitizeRelativeRedirect(strField(formData, 'redirectTo') || '/today');
 
 		let valid = false;
-		if (OWNER_PASSCODE_HASH) {
+		if (!passcode) {
+			valid = false;
+		} else if (OWNER_PASSCODE_HASH) {
 			valid = verifyPasscode(passcode, OWNER_PASSCODE_HASH);
 		} else if (OWNER_PASSCODE) {
 			valid = timingSafeEqualStrings(passcode, OWNER_PASSCODE);
@@ -91,7 +93,7 @@ export const actions: Actions = {
 			ipAddress: getClientAddress()
 		});
 
-		setSessionCookie(cookies, session.rawToken, url.protocol === 'https:');
+		setSessionCookie(cookies, session.rawToken, isSecureRequest(url, request));
 		await writeAuditLog(db, {
 			userId: owner.id,
 			actorType: 'owner',
@@ -106,10 +108,14 @@ export const actions: Actions = {
 		redirect(303, redirectTo);
 	},
 
-	oauthStart: async ({ request, url, cookies }) => {
+	oauthStart: async ({ request, url, cookies, getClientAddress }) => {
 		const provider = getConfiguredOAuthProvider();
 		if (!provider || !OAUTH_CLIENT_ID || !OAUTH_CLIENT_SECRET) {
 			return fail(400, { error: 'OAuth provider is not configured.' });
+		}
+		const rate = await checkRateLimit(db, `auth:oauth:${getClientAddress()}`, 25, 300);
+		if (!rate.allowed) {
+			return fail(429, { error: 'Too many login attempts. Please wait a few minutes.' });
 		}
 		const formData = await request.formData();
 		const redirectTo = sanitizeRelativeRedirect(strField(formData, 'redirectTo') || '/today');
@@ -133,7 +139,7 @@ export const actions: Actions = {
 			path: '/login/callback',
 			httpOnly: true,
 			sameSite: 'lax',
-			secure: url.protocol === 'https:',
+			secure: isSecureRequest(url, request),
 			maxAge: 600
 		});
 

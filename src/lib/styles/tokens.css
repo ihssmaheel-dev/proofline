@@ -2,8 +2,8 @@
 	color-scheme: light;
 
 	--font-sans:
-		'Geist Variable', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
-		sans-serif;
+		'Mona Sans Variable', 'Mona Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+		'Segoe UI', sans-serif;
 	--font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 
 	/* Layer 1 & 2: Three-Layer Semantic Surfaces (Operate Mode) */
@@ -67,6 +67,18 @@
 
 	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 	--row-height: 52px;
+
+	/* Editorial Visualization Palette (Monochromatic Cobalt + Neutral + Genuine Wins) */
+	--chart-cobalt-1: #93c5fd;
+	--chart-cobalt-2: #60a5fa;
+	--chart-cobalt-3: #3b82f6;
+	--chart-cobalt-4: #1d4ed8;
+	--chart-cobalt-5: #1e3a8a;
+	--chart-track: rgba(15, 23, 42, 0.07);
+	--chart-grid: rgba(15, 23, 42, 0.06);
+	--chart-muted: #94a3b8;
+	--chart-positive: #059669;
+	--focus-wash: linear-gradient(135deg, rgba(29, 78, 216, 0.045) 0%, rgba(255, 255, 255, 0) 65%);
 }
 
 :root.dark {
@@ -119,4 +131,15 @@
 	--shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
 	--shadow-md: 0 12px 28px -8px rgba(0, 0, 0, 0.56);
 	--shadow-overlay: 0 30px 68px -12px rgba(0, 0, 0, 0.78);
+
+	--chart-cobalt-1: #1e3a8a;
+	--chart-cobalt-2: #2563eb;
+	--chart-cobalt-3: #3b82f6;
+	--chart-cobalt-4: #60a5fa;
+	--chart-cobalt-5: #93c5fd;
+	--chart-track: rgba(255, 255, 255, 0.08);
+	--chart-grid: rgba(255, 255, 255, 0.06);
+	--chart-muted: #64748b;
+	--chart-positive: #34d399;
+	--focus-wash: linear-gradient(135deg, rgba(59, 130, 246, 0.11) 0%, rgba(18, 20, 23, 0) 65%);
 }

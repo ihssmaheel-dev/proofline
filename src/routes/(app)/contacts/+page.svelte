@@ -22,6 +22,7 @@
 		Drawer,
 		EmptyState,
 		Input,
+		PageHeader,
 		Select,
 		StatusBadge,
 		Textarea,
@@ -166,21 +167,11 @@
 </svelte:head>
 
 <div class="space-y-5">
-	<!-- Page Header -->
-	<div class="flex flex-wrap items-end justify-between gap-3">
-		<div>
-			<h1
-				class="sr-only text-[20px] font-semibold tracking-tight text-[var(--text-primary)] md:not-sr-only"
-			>
-				Contacts &amp; Target Companies
-			</h1>
-			<p class="text-[12.5px] text-[var(--text-secondary)] md:mt-1">
-				Verified public outreach directory and company watchlist. No automated outbound emails are
-				ever sent.
-			</p>
-		</div>
-
-		<div class="flex flex-wrap items-center gap-2">
+	<PageHeader
+		title="Contacts & Target Companies"
+		subtitle="Verified public outreach directory and company watchlist. No automated outbound emails are ever sent."
+	>
+		{#snippet actions()}
 			<Button variant="secondary" size="md" onclick={openNewCompany}>
 				<Plus class="size-4" />
 				<span>Add company</span>
@@ -189,8 +180,8 @@
 				<Plus class="size-4" />
 				<span>Add contact</span>
 			</Button>
-		</div>
-	</div>
+		{/snippet}
+	</PageHeader>
 
 	{#if form?.error}
 		<div
@@ -822,16 +813,14 @@
 				class="space-y-2.5 rounded-[var(--radius-panel)] border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 p-3.5 text-[12.5px]"
 			>
 				<div>
-					<dt class="text-[11px] font-medium text-[var(--text-muted)] uppercase">
-						Public Work Email
-					</dt>
+					<dt class="text-[11.5px] font-medium text-[var(--text-muted)]">Public work email</dt>
 					<dd class="mt-0.5 font-mono text-[var(--text-primary)]">
 						{inspectedContact.publicWorkEmail ?? 'Unlisted'}
 					</dd>
 				</div>
 				{#if inspectedContact.contextText}
 					<div>
-						<dt class="text-[11px] font-medium text-[var(--text-muted)] uppercase">Context</dt>
+						<dt class="text-[11.5px] font-medium text-[var(--text-muted)]">Context</dt>
 						<dd class="mt-0.5 text-[var(--text-secondary)]">{inspectedContact.contextText}</dd>
 					</div>
 				{/if}

@@ -62,37 +62,61 @@
 		];
 	});
 
+	let timer: ReturnType<typeof setTimeout> | null = null;
+	let inFlightController: AbortController | null = null;
+	let lastFetchedQuery = '';
+
 	$effect(() => {
 		if (open) {
 			activeIdx = 0;
+		} else {
+			if (timer) clearTimeout(timer);
+			inFlightController?.abort();
+			inFlightController = null;
 		}
 	});
-
-	let timer: ReturnType<typeof setTimeout> | null = null;
 
 	function onQueryInput(value: string) {
 		query = value;
 		activeIdx = 0;
 		if (timer) clearTimeout(timer);
-		if (!value.trim()) {
+		const clean = value.trim();
+		if (clean.length < 2) {
+			inFlightController?.abort();
+			inFlightController = null;
+			lastFetchedQuery = '';
 			results = { jobs: [], applications: [], contacts: [], companies: [] };
+			loading = false;
+			return;
+		}
+		if (clean === lastFetchedQuery) {
 			loading = false;
 			return;
 		}
 		loading = true;
 		timer = setTimeout(() => {
+			inFlightController?.abort();
+			const controller = new AbortController();
+			inFlightController = controller;
 			void (async () => {
 				try {
-					const res = await fetch(`/api/v1/search?q=${encodeURIComponent(value.trim())}`);
-					if (res.ok) {
+					const res = await fetch(`/api/v1/search?q=${encodeURIComponent(clean)}`, {
+						signal: controller.signal
+					});
+					if (res.ok && !controller.signal.aborted) {
 						results = (await res.json()) as typeof results;
+						lastFetchedQuery = clean;
 						activeIdx = 0;
 					}
+				} catch (err) {
+					if (err instanceof DOMException && err.name === 'AbortError') return;
 				} finally {
-					loading = false;
+					if (!controller.signal.aborted) {
+						loading = false;
+					}
 				}
 			})();
-		}, 160);
+		}, 240);
 	}
 
 	async function navigateTo(href: string) {
@@ -161,9 +185,7 @@
 
 			<div class="flex-1 overflow-y-auto p-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-2">
 				{#if !query.trim()}
-					<div
-						class="px-2.5 py-1.5 text-[11px] font-medium tracking-wider text-[var(--text-muted)] uppercase"
-					>
+					<div class="px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
 						Jump to section
 					</div>
 					{#each quickRoutes as item, i (item.href)}
@@ -202,9 +224,7 @@
 					</div>
 				{:else}
 					{#if results.jobs.length > 0}
-						<div
-							class="px-2.5 py-1 text-[11px] font-medium tracking-wider text-[var(--text-muted)] uppercase"
-						>
+						<div class="px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-muted)]">
 							Opportunities
 						</div>
 						{#each results.jobs as job, jIdx (job.id)}
@@ -233,9 +253,7 @@
 
 					{#if results.applications.length > 0}
 						{const appOffset = $derived(results.jobs.length)}
-						<div
-							class="mt-2 px-2.5 py-1 text-[11px] font-medium tracking-wider text-[var(--text-muted)] uppercase"
-						>
+						<div class="mt-2 px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-muted)]">
 							Applications
 						</div>
 						{#each results.applications as app, aIdx (app.id)}
@@ -267,9 +285,7 @@
 
 					{#if results.contacts.length > 0}
 						{const contactOffset = $derived(results.jobs.length + results.applications.length)}
-						<div
-							class="mt-2 px-2.5 py-1 text-[11px] font-medium tracking-wider text-[var(--text-muted)] uppercase"
-						>
+						<div class="mt-2 px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-muted)]">
 							Contacts
 						</div>
 						{#each results.contacts as contact, cIdx (contact.id)}
@@ -300,9 +316,7 @@
 						{const companyOffset = $derived(
 							results.jobs.length + results.applications.length + results.contacts.length
 						)}
-						<div
-							class="mt-2 px-2.5 py-1 text-[11px] font-medium tracking-wider text-[var(--text-muted)] uppercase"
-						>
+						<div class="mt-2 px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-muted)]">
 							Companies
 						</div>
 						{#each results.companies as company, coIdx (company.id)}

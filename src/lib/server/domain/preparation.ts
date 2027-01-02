@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, desc, eq, gte, inArray, like, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import {
 	findIdempotencyRecord,
@@ -8,6 +8,7 @@ import {
 	writeAuditLog
 } from '../audit/audit';
 import type { DbClient } from '../db/client';
+import { containsLike } from '../db/like';
 import {
 	careerEvidence,
 	dailyPlans,
@@ -945,13 +946,12 @@ export async function listPreparationItems(
 		baseConditions.push(eq(prepItems.dayNumber, filters.dayNumber));
 	}
 	if (filters.q && filters.q.trim()) {
-		const term = `%${filters.q.trim()}%`;
 		baseConditions.push(
 			or(
-				like(prepItems.stableId, term),
-				like(prepItems.theme, term),
-				like(prepItems.title, term),
-				like(prepItems.prompt, term)
+				containsLike(prepItems.stableId, filters.q),
+				containsLike(prepItems.theme, filters.q),
+				containsLike(prepItems.title, filters.q),
+				containsLike(prepItems.prompt, filters.q)
 			)!
 		);
 	}
@@ -1069,13 +1069,17 @@ export async function getPreparationItemDetail(db: DbClient, userId: string, idO
 /**
  * Pure read-only retrieval of a target day's 4 preparation slots, review queue, and 7d summary.
  */
-export async function getPreparationToday(db: DbClient, userId: string, targetDate?: string) {
-	const prefs = await getUserPreferences(db, userId);
-	const timezone = prefs.timezone;
+export async function getPreparationToday(
+	db: DbClient,
+	userId: string,
+	targetDate?: string,
+	knownTimezone?: string
+) {
+	const timezone = knownTimezone ?? (await getUserPreferences(db, userId)).timezone;
 	const planDate = targetDate ?? formatDateInZone(new Date(), timezone);
 
 	const [{ plan }, assignmentRows, dueReviews, summary7d, categories] = await Promise.all([
-		getPersistedDailyPlan(db, userId, planDate),
+		getPersistedDailyPlan(db, userId, planDate, timezone),
 		db
 			.select({
 				assignment: prepAssignments,
@@ -1383,10 +1387,11 @@ export async function setPrepItemArchived(
 export async function getPracticeSummary(
 	db: DbClient,
 	userId: string,
-	range: '7d' | '30d' | '90d' | 'all' = '30d'
+	range: '7d' | '30d' | '60d' | '90d' | 'all' = '30d',
+	knownTimezone?: string
 ) {
-	const prefs = await getUserPreferences(db, userId);
-	const today = formatDateInZone(new Date(), prefs.timezone);
+	const timezone = knownTimezone ?? (await getUserPreferences(db, userId)).timezone;
+	const today = formatDateInZone(new Date(), timezone);
 	const { weekStart } = getIsoWeekBounds(today);
 
 	const cutoffDate =
@@ -1394,17 +1399,25 @@ export async function getPracticeSummary(
 			? addDaysToIsoDate(today, -6)
 			: range === '30d'
 				? addDaysToIsoDate(today, -29)
-				: range === '90d'
-					? addDaysToIsoDate(today, -89)
-					: null;
+				: range === '60d'
+					? addDaysToIsoDate(today, -59)
+					: range === '90d'
+						? addDaysToIsoDate(today, -89)
+						: null;
 
-	const attemptConditions = [eq(prepAttempts.userId, userId)];
+	const sixWeekStart = addDaysToIsoDate(weekStart, -5 * 7);
+	const heatmapStart = addDaysToIsoDate(today, -29);
+	const trendCutoff = cutoffDate && cutoffDate < sixWeekStart ? cutoffDate : sixWeekStart;
+	const fullAttemptFloor = trendCutoff < heatmapStart ? trendCutoff : heatmapStart;
+
+	const rangeConditions = [eq(prepAttempts.userId, userId), lte(prepAttempts.practiceDate, today)];
 	if (cutoffDate) {
-		attemptConditions.push(gte(prepAttempts.practiceDate, cutoffDate));
+		rangeConditions.push(gte(prepAttempts.practiceDate, cutoffDate));
 	}
 
-	const [allItems, attemptsInRange] = await Promise.all([
+	const [allItems, categories, attemptsInRange, attemptsRecentWindow] = await Promise.all([
 		db.select().from(prepItems).where(eq(prepItems.userId, userId)),
+		listPrepCategories(db, userId),
 		db
 			.select({
 				attempt: prepAttempts,
@@ -1413,8 +1426,21 @@ export async function getPracticeSummary(
 			})
 			.from(prepAttempts)
 			.innerJoin(prepItems, eq(prepAttempts.prepItemId, prepItems.id))
-			.where(and(...attemptConditions))
-			.orderBy(desc(prepAttempts.createdAt))
+			.where(and(...rangeConditions))
+			.orderBy(desc(prepAttempts.createdAt)),
+		db
+			.select({
+				practiceDate: prepAttempts.practiceDate,
+				prepItemId: prepAttempts.prepItemId
+			})
+			.from(prepAttempts)
+			.where(
+				and(
+					eq(prepAttempts.userId, userId),
+					gte(prepAttempts.practiceDate, fullAttemptFloor),
+					lte(prepAttempts.practiceDate, today)
+				)
+			)
 	]);
 
 	const activeItems = allItems.filter((i) => !i.isArchived);
@@ -1428,12 +1454,10 @@ export async function getPracticeSummary(
 	const byCategory: Record<
 		string,
 		{ itemsTotal: number; practiced: number; attempts: number; needsReview: number }
-	> = {
-		behavioral: { itemsTotal: 0, practiced: 0, attempts: 0, needsReview: 0 },
-		technical: { itemsTotal: 0, practiced: 0, attempts: 0, needsReview: 0 },
-		english: { itemsTotal: 0, practiced: 0, attempts: 0, needsReview: 0 },
-		coding: { itemsTotal: 0, practiced: 0, attempts: 0, needsReview: 0 }
-	};
+	> = {};
+	for (const cat of categories) {
+		byCategory[cat.slug] = { itemsTotal: 0, practiced: 0, attempts: 0, needsReview: 0 };
+	}
 
 	const ensureCat = (cat: string) => {
 		if (!byCategory[cat]) {
@@ -1453,44 +1477,127 @@ export async function getPracticeSummary(
 		bucket.attempts += 1;
 	}
 
-	// Build 6-week practice session trend cleanly separated from job application submissions
-	const weeklyPracticeTrend: Array<{ weekStart: string; label: string; count: number }> = [];
+	const categoryBreakdown = Object.entries(byCategory).map(([slug, stat]) => ({
+		slug,
+		label:
+			categories.find((c) => c.slug === slug)?.label ?? SLOT_LABELS[slug as PrepCategory] ?? slug,
+		...stat
+	}));
+
+	// True full 6-week practice trend (independent of 7d/30d summary cutoff; marks partial current week)
+	const weeklyPracticeTrend: Array<{
+		weekStart: string;
+		weekEnd: string;
+		label: string;
+		count: number;
+		isCurrentWeek: boolean;
+		isPartialWeek: boolean;
+	}> = [];
 	for (let w = 5; w >= 0; w -= 1) {
 		const wStart = addDaysToIsoDate(weekStart, -w * 7);
 		const wEnd = addDaysToIsoDate(wStart, 6);
-		const count = attemptsInRange.filter(
-			(r) => r.attempt.practiceDate >= wStart && r.attempt.practiceDate <= wEnd
+		const countVal = attemptsRecentWindow.filter(
+			(r) => r.practiceDate >= wStart && r.practiceDate <= wEnd
 		).length;
 		weeklyPracticeTrend.push({
 			weekStart: wStart,
+			weekEnd: wEnd,
 			label: wStart.slice(5),
-			count
+			count: countVal,
+			isCurrentWeek: w === 0,
+			isPartialWeek: wEnd > today
 		});
 	}
 
-	const dueReviewItems = activeItems
+	// Exact 30-day calendar heatmap anchored to today in user timezone
+	const attemptsByDay = new Map<string, { attemptsCount: number; itemIds: Set<string> }>();
+	for (const row of attemptsRecentWindow) {
+		if (row.practiceDate < heatmapStart || row.practiceDate > today) continue;
+		let bucket = attemptsByDay.get(row.practiceDate);
+		if (!bucket) {
+			bucket = { attemptsCount: 0, itemIds: new Set() };
+			attemptsByDay.set(row.practiceDate, bucket);
+		}
+		bucket.attemptsCount += 1;
+		bucket.itemIds.add(row.prepItemId);
+	}
+
+	const heatmap30d: Array<{
+		date: string;
+		attemptsCount: number;
+		uniqueItemsCount: number;
+		dayOfWeek: number;
+		isToday: boolean;
+	}> = [];
+	for (let offset = 29; offset >= 0; offset -= 1) {
+		const dStr = addDaysToIsoDate(today, -offset);
+		const [y, m, d] = dStr.split('-').map(Number);
+		const dayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+		const entry = attemptsByDay.get(dStr);
+		heatmap30d.push({
+			date: dStr,
+			attemptsCount: entry?.attemptsCount ?? 0,
+			uniqueItemsCount: entry?.itemIds.size ?? 0,
+			dayOfWeek,
+			isToday: dStr === today
+		});
+	}
+
+	// Genuine confidence delta only when >= 4 attempts span >= 2 distinct dates in chronological order
+	const chronological = [...attemptsInRange].reverse();
+	const distinctDates = new Set(chronological.map((r) => r.attempt.practiceDate));
+	let confidenceDelta: {
+		delta: number;
+		earlierAvg: number;
+		recentAvg: number;
+		sampleCount: number;
+	} | null = null;
+	if (chronological.length >= 4 && distinctDates.size >= 2) {
+		const mid = Math.floor(chronological.length / 2);
+		const firstHalf = chronological.slice(0, mid);
+		const secondHalf = chronological.slice(mid);
+		const earlierAvg =
+			Math.round(
+				(firstHalf.reduce((s, r) => s + r.attempt.confidence, 0) / firstHalf.length) * 10
+			) / 10;
+		const recentAvg =
+			Math.round(
+				(secondHalf.reduce((s, r) => s + r.attempt.confidence, 0) / secondHalf.length) * 10
+			) / 10;
+		confidenceDelta = {
+			delta: Math.round((recentAvg - earlierAvg) * 10) / 10,
+			earlierAvg,
+			recentAvg,
+			sampleCount: chronological.length
+		};
+	}
+
+	// True uncapped review-due total separate from the 12-item preview list
+	const allDueReviews = activeItems
 		.filter((i) => i.needsReview && (!i.reviewDueDate || i.reviewDueDate <= today))
-		.sort((a, b) => (a.reviewDueDate ?? today).localeCompare(b.reviewDueDate ?? today))
-		.slice(0, 12);
+		.sort((a, b) => (a.reviewDueDate ?? today).localeCompare(b.reviewDueDate ?? today));
 
 	return {
 		range,
 		today,
-		timezone: prefs.timezone,
+		timezone,
 		totalItems: activeItems.length,
 		archivedItems: allItems.length - activeItems.length,
 		totalAttempts: attemptsInRange.length,
 		uniqueItemsPracticed: uniqueItemIds.size,
 		practicedOverallCount: activeItems.filter((i) => Boolean(i.lastAttemptedAt)).length,
 		needsReviewCount: activeItems.filter((i) => i.needsReview).length,
-		dueReviewCount: dueReviewItems.length,
+		dueReviewCount: allDueReviews.length,
 		strongCount: attemptsInRange.filter(
 			(r) => r.attempt.resultStatus === 'strong' || r.attempt.confidence >= 4
 		).length,
 		avgConfidence,
+		confidenceDelta,
 		byCategory,
+		categoryBreakdown,
 		weeklyPracticeTrend,
-		dueReviewItems
+		heatmap30d,
+		dueReviewItems: allDueReviews.slice(0, 12)
 	};
 }
 

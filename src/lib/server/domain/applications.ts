@@ -1,5 +1,6 @@
-import { and, desc, eq, inArray, like, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { DbClient } from '../db/client';
+import { containsLike } from '../db/like';
 import {
 	APPLICATION_STATUSES,
 	TERMINAL_APPLICATION_STATUSES,
@@ -341,13 +342,12 @@ export async function listApplications(
 
 	const baseConditions = [eq(applications.userId, userId)];
 	if (filters.q && filters.q.trim()) {
-		const term = `%${filters.q.trim()}%`;
 		baseConditions.push(
 			or(
-				like(applications.companyNameSnapshot, term),
-				like(applications.roleTitleSnapshot, term),
-				like(applications.locationSnapshot, term),
-				like(applications.notes, term)
+				containsLike(applications.companyNameSnapshot, filters.q),
+				containsLike(applications.roleTitleSnapshot, filters.q),
+				containsLike(applications.locationSnapshot, filters.q),
+				containsLike(applications.notes, filters.q)
 			)!
 		);
 	}

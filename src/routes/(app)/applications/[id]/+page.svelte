@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { ArrowLeft, Calendar, Check, ExternalLink, Plus, Users } from '@lucide/svelte';
+	import {
+		ArrowLeft,
+		ArrowRight,
+		Calendar,
+		Check,
+		ExternalLink,
+		Plus,
+		Users
+	} from '@lucide/svelte';
 	import {
 		Button,
 		Dialog,
@@ -333,7 +341,12 @@
 										<div class="flex flex-wrap items-center gap-1.5">
 											<span class="text-[12.5px] font-semibold text-[var(--text-primary)]">
 												{#if ev.priorStatus && ev.newStatus}
-													{stageLabel(ev.priorStatus)} -> {stageLabel(ev.newStatus)}
+													<span>{stageLabel(ev.priorStatus)}</span>
+													<ArrowRight
+														class="mx-1 inline size-3 text-[var(--text-muted)]"
+														aria-hidden="true"
+													/>
+													<span>{stageLabel(ev.newStatus)}</span>
 												{:else}
 													{stageLabel(ev.eventType)}
 												{/if}
@@ -704,8 +717,12 @@
 						<Users class="size-4 text-[var(--text-muted)]" />
 						<h2 class="text-[13.5px] font-semibold">Contacts</h2>
 					</div>
-					<a href="/contacts" class="text-[12px] font-medium text-[var(--accent)] hover:underline">
-						Directory ->
+					<a
+						href="/contacts"
+						class="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline"
+					>
+						<span>Directory</span>
+						<ArrowRight class="size-3.5" aria-hidden="true" />
 					</a>
 				</div>
 				<div class="p-4">

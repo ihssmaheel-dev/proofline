@@ -548,16 +548,24 @@ export async function upsertDailyPlan(
 export async function getPersistedDailyPlan(
 	db: DbClient,
 	userId: string,
-	targetDate?: string
+	targetDate?: string,
+	knownTimezone?: string
 ): Promise<{
 	plan: typeof dailyPlans.$inferSelect | null;
 	tasks: Array<typeof tasks.$inferSelect>;
 	planDate: string;
 }> {
-	const prefs = (
-		await db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1)
-	)[0];
-	const tz = prefs?.timezone ?? 'Asia/Kolkata';
+	let tz = knownTimezone;
+	if (!tz) {
+		const prefs = (
+			await db
+				.select({ timezone: userPreferences.timezone })
+				.from(userPreferences)
+				.where(eq(userPreferences.userId, userId))
+				.limit(1)
+		)[0];
+		tz = prefs?.timezone ?? 'Asia/Kolkata';
+	}
 	const planDate = targetDate ?? formatDateInZone(new Date(), tz);
 
 	const existingPlan = (
@@ -601,19 +609,22 @@ export async function ensureDeterministicDailyPlan(db: DbClient, userId: string)
 		await import('./preparation');
 
 	if (existing.plan) {
-		const [existingPrepAssignments, prepCandidates] = await Promise.all([
-			db
-				.select({ id: prepAssignments.id })
-				.from(prepAssignments)
-				.where(and(eq(prepAssignments.userId, userId), eq(prepAssignments.planDate, today))),
-			selectDailyPreparationCandidates(db, userId, today)
-		]);
+		if (existing.plan.authoredBy !== 'system') {
+			return { plan: existing.plan, tasks: existing.tasks };
+		}
 
-		if (
-			existingPrepAssignments.length === 0 &&
-			prepCandidates.length > 0 &&
-			existing.plan.authoredBy === 'system'
-		) {
+		const existingPrepAssignments = await db
+			.select({ id: prepAssignments.id })
+			.from(prepAssignments)
+			.where(and(eq(prepAssignments.userId, userId), eq(prepAssignments.planDate, today)))
+			.limit(1);
+
+		if (existingPrepAssignments.length > 0) {
+			return { plan: existing.plan, tasks: existing.tasks };
+		}
+
+		const prepCandidates = await selectDailyPreparationCandidates(db, userId, today);
+		if (prepCandidates.length > 0) {
 			const backfillActor = {
 				userId,
 				actorType: 'system' as const,

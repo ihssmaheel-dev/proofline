@@ -671,4 +671,175 @@ describe('Domain transactions & concurrency safeguards', () => {
 		const unreadDetail = await getPreparationItemDetail(db, actor.userId, customItem.id);
 		expect(unreadDetail?.item.lastAttemptedAt).toBeNull();
 	});
+
+	it('separates active vs archived country counts, un-capped upcoming interviews, excludes saved drafts from funnel, and aligns 6-week prep history', async () => {
+		const { getTodayOverview } = await import('../../src/lib/server/domain/overview');
+		const { getInsightsDashboard } = await import('../../src/lib/server/domain/insights');
+		const { createPrepItem, getPracticeSummary, recordPrepAttempt } =
+			await import('../../src/lib/server/domain/preparation');
+		const { addDaysToIsoDate, formatDateInZone } =
+			await import('../../src/lib/server/domain/dates');
+		const {
+			applications: appsTable,
+			prepAttempts,
+			prepItems: prepItemsTable
+		} = await import('../../src/lib/server/db/schema');
+
+		const today = formatDateInZone(new Date(), 'Asia/Kolkata');
+
+		// 1. Create active explicit sponsor SG job + 4 upcoming interviews (testing un-capped count)
+		const activeSg = await createJob(db, actor, {
+			companyName: 'Meridian Cloud Pte',
+			title: 'Full Stack TypeScript Engineer',
+			country: 'SG',
+			city: 'Singapore',
+			workMode: 'hybrid',
+			experienceMinYears: 3,
+			experienceMaxYears: 5,
+			visaCategory: 'explicit_role_sponsor',
+			sourceStatus: 'active',
+			verificationTier: 'verified_official',
+			officialUrl: 'https://careers.example.test/meridian/1',
+			technicalFitText: 'TypeScript React Next.js Node.js PostgreSQL Redis LLM'
+		});
+		const sgJobId = activeSg!.job.id;
+		const appliedSg = await markJobAsApplied(db, actor, sgJobId, {
+			actuallySubmitted: true
+		});
+		for (let i = 1; i <= 4; i += 1) {
+			await createInterview(db, actor, appliedSg.applicationId, {
+				roundLabel: `Round ${i}`,
+				scheduledDate: addDaysToIsoDate(today, i),
+				scheduledTime: '14:00',
+				originalTimezone: 'Asia/Kolkata'
+			});
+		}
+
+		// 2. Create archived Germany job + saved-draft application (must NOT inflate funnel or active country count)
+		const archivedDe = await createJob(db, actor, {
+			companyName: 'Closed Berlin GmbH',
+			title: 'Backend Engineer',
+			country: 'DE',
+			city: 'Berlin',
+			visaCategory: 'unknown',
+			sourceStatus: 'closed',
+			verificationTier: 'verified_official',
+			officialUrl: 'https://careers.example.test/berlin/closed'
+		});
+		await db.insert(appsTable).values({
+			userId: actor.userId,
+			jobId: archivedDe!.job.id,
+			companyNameSnapshot: 'Closed Berlin GmbH',
+			roleTitleSnapshot: 'Backend Engineer',
+			status: 'saved',
+			appliedDate: null
+		});
+
+		// 3. Create ready SG role and verify_visa_first active AE role
+		const activeSgReady = await createJob(db, actor, {
+			companyName: 'Lattice Harbour Tech',
+			title: 'Staff Frontend TypeScript Engineer',
+			country: 'SG',
+			city: 'Singapore',
+			workMode: 'hybrid',
+			experienceMinYears: 3,
+			experienceMaxYears: 5,
+			visaCategory: 'explicit_role_sponsor',
+			sourceStatus: 'active',
+			verificationTier: 'verified_official',
+			officialUrl: 'https://careers.example.test/lattice/1',
+			technicalFitText: 'TypeScript React Next.js Node.js PostgreSQL Redis LLM'
+		});
+		await createJob(db, actor, {
+			companyName: 'Gulf Compute FZCO',
+			title: 'Senior Full Stack Engineer',
+			country: 'AE',
+			city: 'Dubai',
+			workMode: 'hybrid',
+			visaCategory: 'unknown',
+			sourceStatus: 'active',
+			verificationTier: 'verified_official',
+			officialUrl: 'https://careers.example.test/gulf/1',
+			technicalFitText: 'TypeScript React Next.js Node.js PostgreSQL'
+		});
+
+		const overview = await getTodayOverview(db, actor.userId);
+		expect(overview.metrics.upcomingInterviews).toBe(4);
+		expect(overview.readyOpportunities.some((j) => j.id === activeSgReady!.job.id)).toBe(true);
+		expect(overview.verifyFirstCount).toBeGreaterThanOrEqual(1);
+		expect(overview.verifyFirstOpportunities.some((j) => j.country === 'AE')).toBe(true);
+
+		const insights = await getInsightsDashboard(db, actor.userId, '30d');
+		expect(insights.funnel[0].count).toBe(1); // saved draft excluded
+		expect(insights.activeOpportunitiesCount).toBe(3); // 2 SG + AE
+		expect(insights.archivedOpportunitiesCount).toBe(1); // closed DE
+		const deCountry = insights.countryBreakdown.find((c) => c.country === 'DE');
+		expect(deCountry?.activeJobs).toBe(0);
+		expect(deCountry?.archivedJobs).toBe(1);
+
+		// 4. Verify 6-week practice window includes 35-day-old attempt, excludes future dates, and reports un-capped dueReviewCount
+		const dueItems: string[] = [];
+		for (let i = 0; i < 14; i += 1) {
+			const item = await createPrepItem(db, actor, {
+				category: 'technical',
+				prompt: `Architecture question ${i + 1}`,
+				suggestedAnswer: `Answer ${i + 1}`
+			});
+			dueItems.push(item.id);
+		}
+		const historyItem = await createPrepItem(db, actor, {
+			category: 'behavioral',
+			prompt: 'Tell me about a production reliability fix.',
+			suggestedAnswer: 'Star example.'
+		});
+		// Add 14 past-due review attempts (must NOT be capped at 12) + 1 attempt 35 days ago + 1 future attempt
+		for (const itemId of dueItems) {
+			await recordPrepAttempt(db, actor, {
+				prepItemId: itemId,
+				responseText: 'Reviewed',
+				revealedAnswer: true,
+				confidence: 2,
+				resultStatus: 'needs_review',
+				minutesSpent: 5,
+				markTaskDone: false
+			});
+			await db
+				.update(prepItemsTable)
+				.set({ needsReview: true, reviewDueDate: addDaysToIsoDate(today, -1) })
+				.where(eq(prepItemsTable.id, itemId));
+		}
+		await db.insert(prepAttempts).values([
+			{
+				userId: actor.userId,
+				prepItemId: historyItem.id,
+				contentVersion: 1,
+				practiceDate: addDaysToIsoDate(today, -35),
+				responseText: 'Older week practice',
+				revealedAnswer: true,
+				confidence: 4,
+				resultStatus: 'completed',
+				minutesSpent: 5
+			},
+			{
+				userId: actor.userId,
+				prepItemId: historyItem.id,
+				contentVersion: 1,
+				practiceDate: addDaysToIsoDate(today, 3),
+				responseText: 'Future dated attempt should be ignored',
+				revealedAnswer: true,
+				confidence: 5,
+				resultStatus: 'completed',
+				minutesSpent: 5
+			}
+		]);
+
+		const summary = await getPracticeSummary(db, actor.userId, '30d');
+		expect(summary.dueReviewCount).toBe(14);
+		expect(summary.dueReviewItems).toHaveLength(12); // display preview still bounded
+		// 30d window ignores future (+3d) and 35d-ago attempt, whereas weeklyPracticeTrend covers full 6w (including -35d!)
+		expect(summary.totalAttempts).toBe(14);
+		const totalIn6wTrend = summary.weeklyPracticeTrend.reduce((acc, w) => acc + w.count, 0);
+		expect(totalIn6wTrend).toBe(15);
+		expect(summary.heatmap30d).toHaveLength(30);
+	});
 });

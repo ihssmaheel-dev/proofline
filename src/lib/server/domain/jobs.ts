@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, gte, inArray, like, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import crypto from 'node:crypto';
 import type { DbClient } from '../db/client';
+import { containsLike } from '../db/like';
 import {
 	applications,
 	companies,
@@ -81,14 +82,13 @@ export async function listJobs(db: DbClient, userId: string, filters: JobListFil
 	}
 
 	if (filters.q && filters.q.trim()) {
-		const term = `%${filters.q.trim()}%`;
 		baseConditions.push(
 			or(
-				like(jobs.title, term),
-				like(companies.name, term),
-				like(jobs.technicalFitText, term),
-				like(jobs.city, term),
-				like(jobs.whyItFits, term)
+				containsLike(jobs.title, filters.q),
+				containsLike(companies.name, filters.q),
+				containsLike(jobs.technicalFitText, filters.q),
+				containsLike(jobs.city, filters.q),
+				containsLike(jobs.whyItFits, filters.q)
 			)!
 		);
 	}

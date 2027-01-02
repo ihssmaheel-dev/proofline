@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { ZodError } from 'zod';
 import { findIdempotencyRecord, saveIdempotencyRecord } from '#lib/server/audit/audit';
-import { checkRateLimit } from '#lib/server/audit/rate-limit';
+import { checkMemoryRateLimit, checkRateLimit } from '#lib/server/audit/rate-limit';
 import { hasRequiredScope } from '#lib/server/auth/credentials';
 import { db } from '#lib/server/db';
 import type { ApiScope } from '#lib/server/db/schema';
@@ -23,7 +23,12 @@ export async function requireApiAuth(
 		throw new DomainError('FORBIDDEN', `Missing required scope: ${requiredScope}`);
 	}
 	const bucketKey = `api:${options.isWrite ? 'write' : 'read'}:${actor.actorId}`;
-	const limit = await checkRateLimit(db, bucketKey, options.isWrite ? 90 : 240, 60);
+	// Avoid burning Turso DB writes on high-frequency owner UI reads (e.g. Command Palette typing);
+	// keep DB-backed fixed-window limits on all writes and external bearer clients.
+	const limit =
+		!options.isWrite && actor.actorType === 'owner'
+			? checkMemoryRateLimit(bucketKey, 240, 60)
+			: await checkRateLimit(db, bucketKey, options.isWrite ? 90 : 240, 60);
 	if (!limit.allowed) {
 		throw new DomainError('RATE_LIMITED', 'Rate limit exceeded. Retry shortly.');
 	}

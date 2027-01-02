@@ -9,7 +9,9 @@ export interface OwnerSeedInput {
 	subject?: string;
 }
 
-export async function ensureOwnerUser(db: DbClient, owner: OwnerSeedInput) {
+const ownerCacheByClient = new WeakMap<object, Map<string, Promise<typeof users.$inferSelect>>>();
+
+async function ensureOwnerUserUncached(db: DbClient, owner: OwnerSeedInput) {
 	const normalizedEmail = owner.email.trim().toLowerCase();
 	const existing = await db.select().from(users).where(eq(users.email, normalizedEmail)).limit(1);
 	if (existing[0]) {
@@ -49,4 +51,26 @@ export async function ensureOwnerUser(db: DbClient, owner: OwnerSeedInput) {
 
 	const created = await db.select().from(users).where(eq(users.id, userId)).limit(1);
 	return created[0];
+}
+
+export async function ensureOwnerUser(db: DbClient, owner: OwnerSeedInput) {
+	const clientKey = (db as { $client?: object }).$client ?? db;
+	const cacheKey = owner.email.trim().toLowerCase();
+	let byEmail = ownerCacheByClient.get(clientKey);
+	if (!byEmail) {
+		byEmail = new Map();
+		ownerCacheByClient.set(clientKey, byEmail);
+	}
+
+	const cached = byEmail.get(cacheKey);
+	if (cached) {
+		return cached;
+	}
+
+	const pending = ensureOwnerUserUncached(db, owner).catch((err) => {
+		byEmail.delete(cacheKey);
+		throw err;
+	});
+	byEmail.set(cacheKey, pending);
+	return pending;
 }

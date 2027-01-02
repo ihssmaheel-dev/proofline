@@ -27,6 +27,7 @@
 		Drawer,
 		EmptyState,
 		Input,
+		PageHeader,
 		Select,
 		StatusBadge,
 		Textarea,
@@ -212,23 +213,18 @@
 </svelte:head>
 
 <div class="space-y-4">
-	<!-- Header -->
-	<div class="flex flex-wrap items-end justify-between gap-3">
-		<div>
-			<h1 class="text-[22px] font-semibold tracking-tight text-[var(--text-primary)]">
-				Opportunities
-			</h1>
-			<p class="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
-				{data.listing.stageCounts.ready} ready · {data.listing.stageCounts.verify_first} verify
-				first · {data.listing.stageCounts.all} total tracked
-			</p>
-		</div>
-
-		<Button variant="primary" size="sm" onclick={() => (addOpen = true)}>
-			<Plus class="size-3.5" />
-			<span>Add opportunity</span>
-		</Button>
-	</div>
+	<PageHeader
+		title="Opportunities"
+		subtitle="{data.listing.stageCounts.ready} ready · {data.listing.stageCounts
+			.verify_first} verify first · {data.listing.stageCounts.all} total tracked"
+	>
+		{#snippet actions()}
+			<Button variant="primary" size="md" onclick={() => (addOpen = true)}>
+				<Plus class="size-4" />
+				<span>Add opportunity</span>
+			</Button>
+		{/snippet}
+	</PageHeader>
 
 	{#if form?.error}
 		<div
@@ -626,7 +622,7 @@
 			<div
 				class="flex items-center justify-between border-t border-[var(--border-hairline)] pt-3 text-[12.5px] text-[var(--text-secondary)]"
 			>
-				<span class="font-mono tabular-nums">
+				<span class="tabular-nums">
 					Page {data.listing.pagination.page} of {data.listing.pagination.totalPages} ({
 						data.listing.pagination.total
 					}

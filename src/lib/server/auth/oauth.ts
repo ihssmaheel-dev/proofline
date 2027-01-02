@@ -36,6 +36,25 @@ interface ProviderEndpoints {
 	scope: string;
 }
 
+const OAUTH_FETCH_TIMEOUT_MS = 8000;
+const OIDC_DISCOVERY_CACHE_TTL_MS = 60 * 60 * 1000;
+const discoveryCache = new Map<string, { expiresAt: number; endpoints: ProviderEndpoints }>();
+const oauthJwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+
+function getCachedOAuthJwks(jwksUrl: URL): ReturnType<typeof createRemoteJWKSet> {
+	const key = jwksUrl.toString();
+	let jwks = oauthJwksCache.get(key);
+	if (!jwks) {
+		if (oauthJwksCache.size >= 16) {
+			const oldest = oauthJwksCache.keys().next().value;
+			if (oldest) oauthJwksCache.delete(oldest);
+		}
+		jwks = createRemoteJWKSet(jwksUrl);
+		oauthJwksCache.set(key, jwks);
+	}
+	return jwks;
+}
+
 async function resolveEndpoints(config: OAuthConfig): Promise<ProviderEndpoints> {
 	if (config.provider === 'github') {
 		return {
@@ -62,8 +81,13 @@ async function resolveEndpoints(config: OAuthConfig): Promise<ProviderEndpoints>
 		throw new Error('OAUTH_ISSUER_URL is required when OAUTH_PROVIDER=oidc');
 	}
 	const expectedIssuer = config.issuerUrl.replace(/\/$/, '');
+	const cached = discoveryCache.get(expectedIssuer);
+	if (cached && cached.expiresAt > Date.now()) {
+		return cached.endpoints;
+	}
+
 	const discoveryUrl = `${expectedIssuer}/.well-known/openid-configuration`;
-	const res = await fetch(discoveryUrl);
+	const res = await fetch(discoveryUrl, { signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS) });
 	if (!res.ok) {
 		throw new Error(`OIDC discovery failed with status ${res.status}`);
 	}
@@ -77,7 +101,7 @@ async function resolveEndpoints(config: OAuthConfig): Promise<ProviderEndpoints>
 	if (!doc.issuer || doc.issuer.replace(/\/$/, '') !== expectedIssuer) {
 		throw new Error('OIDC discovery issuer mismatch.');
 	}
-	return {
+	const resolved: ProviderEndpoints = {
 		authorizationEndpoint: doc.authorization_endpoint,
 		tokenEndpoint: doc.token_endpoint,
 		userinfoEndpoint: doc.userinfo_endpoint,
@@ -85,6 +109,15 @@ async function resolveEndpoints(config: OAuthConfig): Promise<ProviderEndpoints>
 		issuer: doc.issuer,
 		scope: 'openid email profile'
 	};
+	if (discoveryCache.size >= 8) {
+		const oldest = discoveryCache.keys().next().value;
+		if (oldest) discoveryCache.delete(oldest);
+	}
+	discoveryCache.set(expectedIssuer, {
+		expiresAt: Date.now() + OIDC_DISCOVERY_CACHE_TTL_MS,
+		endpoints: resolved
+	});
+	return resolved;
 }
 
 export function sanitizeRelativeRedirect(
@@ -190,7 +223,8 @@ export async function completeOAuthCallback(
 			Accept: 'application/json',
 			'Content-Type': 'application/x-www-form-urlencoded'
 		},
-		body: tokenBody.toString()
+		body: tokenBody.toString(),
+		signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS)
 	});
 
 	if (!tokenRes.ok) {
@@ -214,13 +248,19 @@ export async function completeOAuthCallback(
 			Accept: 'application/vnd.github+json',
 			'User-Agent': 'proofline'
 		};
-		const userRes = await fetch('https://api.github.com/user', { headers });
+		const userRes = await fetch('https://api.github.com/user', {
+			headers,
+			signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS)
+		});
 		if (!userRes.ok) throw new Error('Failed to fetch GitHub user profile.');
 		const profile = (await userRes.json()) as { id: number; login: string; name?: string | null };
 		subject = `github:${profile.id}`;
 		name = profile.name || profile.login;
 
-		const emailsRes = await fetch('https://api.github.com/user/emails', { headers });
+		const emailsRes = await fetch('https://api.github.com/user/emails', {
+			headers,
+			signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS)
+		});
 		if (!emailsRes.ok) throw new Error('Failed to fetch GitHub verified emails.');
 		const emails = (await emailsRes.json()) as Array<{
 			email: string;
@@ -236,7 +276,12 @@ export async function completeOAuthCallback(
 		if (!tokens.id_token || !endpoints.jwksUri) {
 			throw new Error('OIDC id_token and JWKS are required.');
 		}
-		const jwks = createRemoteJWKSet(new URL(endpoints.jwksUri));
+		const jwksUrl = new URL(endpoints.jwksUri);
+		const isLocalDev = jwksUrl.hostname === '127.0.0.1' || jwksUrl.hostname === 'localhost';
+		if (jwksUrl.protocol !== 'https:' && !isLocalDev) {
+			throw new Error('OIDC JWKS endpoint must use HTTPS.');
+		}
+		const jwks = getCachedOAuthJwks(jwksUrl);
 		const verified = await jwtVerify(tokens.id_token, jwks, {
 			issuer: endpoints.issuer,
 			audience: config.clientId,

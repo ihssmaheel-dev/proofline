@@ -10,7 +10,7 @@ import {
 	OWNER_EMAIL
 } from '$app/env/private';
 import { writeAuditLog } from '#lib/server/audit/audit';
-import { timingSafeEqualStrings } from '#lib/server/auth/crypto';
+import { timingSafeEqualStrings, isSecureRequest } from '#lib/server/auth/crypto';
 import {
 	completeOAuthCallback,
 	OAUTH_TX_COOKIE_NAME,
@@ -27,12 +27,17 @@ export const GET: RequestHandler = async ({ url, cookies, request, locals, getCl
 	const txState = cookies.get(OAUTH_TX_COOKIE_NAME);
 	const provider = OAUTH_PROVIDER as OAuthProviderKind | undefined;
 
-	cookies.delete(OAUTH_TX_COOKIE_NAME, { path: '/login/callback' });
+	cookies.delete(OAUTH_TX_COOKIE_NAME, {
+		path: '/login/callback',
+		httpOnly: true,
+		sameSite: 'lax',
+		secure: isSecureRequest(url, request)
+	});
 
 	if (!code || !state || !provider || !OAUTH_CLIENT_ID || !OAUTH_CLIENT_SECRET) {
 		redirect(303, '/login?error=Invalid+OAuth+callback+parameters');
 	}
-	if (txState && !timingSafeEqualStrings(txState, state)) {
+	if (!txState || !timingSafeEqualStrings(txState, state)) {
 		redirect(303, '/login?error=OAuth+browser+state+mismatch');
 	}
 
@@ -66,7 +71,7 @@ export const GET: RequestHandler = async ({ url, cookies, request, locals, getCl
 			ipAddress: getClientAddress()
 		});
 
-		setSessionCookie(cookies, session.rawToken, url.protocol === 'https:');
+		setSessionCookie(cookies, session.rawToken, isSecureRequest(url, request));
 		await writeAuditLog(db, {
 			userId: owner.id,
 			actorType: 'owner',

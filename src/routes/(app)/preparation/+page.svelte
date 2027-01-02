@@ -5,6 +5,7 @@
 		Archive,
 		ArchiveRestore,
 		ArrowLeft,
+		ArrowRight,
 		CheckCircle2,
 		ChevronDown,
 		ChevronUp,
@@ -18,6 +19,7 @@
 		Dialog,
 		EmptyState,
 		Input,
+		PageHeader,
 		Select,
 		StatusBadge,
 		Textarea,
@@ -174,42 +176,33 @@
 </svelte:head>
 
 <div class="space-y-5">
-	<!-- Clean Page Header matching Opportunities & Contacts -->
-	<div class="flex flex-wrap items-end justify-between gap-3">
-		<div>
+	<PageHeader
+		title="Daily Preparation"
+		subtitle="{data.summary.practicedOverallCount} / {data.summary
+			.totalItems} read · Check answers quickly and mark complete as you go."
+	>
+		{#snippet meta()}
 			{#if data.filters.from === 'today'}
 				<a
 					href="/today"
-					class="mb-1.5 inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline"
+					class="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline"
 				>
 					<ArrowLeft class="size-3.5" />
 					<span>Back to Today</span>
 				</a>
 			{/if}
-			<h1
-				class="sr-only text-[20px] font-semibold tracking-tight text-[var(--text-primary)] md:not-sr-only"
-			>
-				Daily Preparation
-			</h1>
-			<p class="text-[12.5px] text-[var(--text-secondary)]">
-				<span class="font-mono font-medium text-[var(--text-primary)] tabular-nums">
-					{data.summary.practicedOverallCount} / {data.summary.totalItems}
-				</span>
-				read · Check answers quickly and check them off as you go.
-			</p>
-		</div>
-
-		<div class="flex flex-wrap items-center gap-2">
-			<Button type="button" variant="secondary" size="sm" onclick={() => (addCategoryOpen = true)}>
-				<Plus class="size-3.5" />
+		{/snippet}
+		{#snippet actions()}
+			<Button type="button" variant="secondary" size="md" onclick={() => (addCategoryOpen = true)}>
+				<Plus class="size-4" />
 				<span>Add category</span>
 			</Button>
-			<Button type="button" variant="primary" size="sm" onclick={() => (addItemOpen = true)}>
-				<Plus class="size-3.5" />
+			<Button type="button" variant="primary" size="md" onclick={() => (addItemOpen = true)}>
+				<Plus class="size-4" />
 				<span>Add Q&amp;A</span>
 			</Button>
-		</div>
-	</div>
+		{/snippet}
+	</PageHeader>
 
 	{#if form?.error}
 		<div
@@ -358,10 +351,11 @@
 				{/each}
 			</div>
 			<a
-				href="/settings/import"
-				class="text-[12px] font-medium text-[var(--accent)] hover:underline"
+				href="/settings?tab=import"
+				class="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline"
 			>
-				Import JSON bank →
+				<span>Import JSON bank</span>
+				<ArrowRight class="size-3.5" aria-hidden="true" />
 			</a>
 		</div>
 	{/if}
@@ -501,11 +495,7 @@
 									>
 										{#if item.suggestedAnswer}
 											<div class="space-y-1">
-												<div
-													class="text-[11px] font-semibold tracking-wide text-[var(--text-muted)] uppercase"
-												>
-													Answer
-												</div>
+												<div class="text-[11.5px] font-medium text-[var(--text-muted)]">Answer</div>
 												<p
 													class="text-[13.5px] leading-relaxed whitespace-pre-wrap text-[var(--text-primary)]"
 												>
@@ -516,9 +506,7 @@
 
 										{#if item.examplesText}
 											<div class="space-y-1">
-												<div
-													class="text-[11px] font-semibold tracking-wide text-[var(--text-muted)] uppercase"
-												>
+												<div class="text-[11.5px] font-medium text-[var(--text-muted)]">
 													Examples ({item.language ?? 'Code'})
 												</div>
 												<div
@@ -717,9 +705,10 @@
 				<div class="border-t border-[var(--border-hairline)] p-3 text-center">
 					<a
 						href={buildQuery({ cursor: data.itemsPage.nextCursor, item: null })}
-						class="inline-flex h-8 items-center rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--bg-raised)] px-3.5 text-[12.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+						class="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--bg-raised)] px-3.5 text-[12.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
 					>
-						Next page →
+						<span>Next page</span>
+						<ArrowRight class="size-3.5" aria-hidden="true" />
 					</a>
 				</div>
 			{/if}

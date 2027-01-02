@@ -1158,3 +1158,153 @@ describe('RFC 9728 metadata, RS256 OAuth 2.1 verification, and Remote MCP transp
 		expect(archiveRes.status).toBe(200);
 	});
 });
+
+describe('security, wildcard escaping, body caps, and quota cleanup', () => {
+	it('rejects oversized MCP POST payloads (>512 KiB) with HTTP 413', async () => {
+		const secActor = {
+			userId: ownerId,
+			email: 'owner@example.com',
+			name: 'Owner',
+			actorType: 'tris' as const,
+			actorId: 'cred-sec-mcp',
+			scopes: ['mcp:use', 'overview:read']
+		};
+
+		const res = await mcpPostHandler(
+			makeEvent({
+				url: 'https://studio.example.test/mcp',
+				method: 'POST',
+				actor: secActor,
+				headers: { 'content-type': 'application/json' },
+				body: {
+					jsonrpc: '2.0',
+					id: 999,
+					method: 'tools/list',
+					params: { pad: 'a'.repeat(550 * 1024) }
+				}
+			}) as never
+		);
+
+		expect(res.status).toBe(413);
+	});
+
+	it('escapes SQL LIKE wildcards (% and _) in workspace search queries', async () => {
+		const { GET: searchGet } = await import('../../src/routes/api/v1/search/+server');
+		const secActor = {
+			userId: ownerId,
+			email: 'owner@example.com',
+			name: 'Owner',
+			actorType: 'tris' as const,
+			actorId: 'cred-sec-search',
+			scopes: ['overview:read']
+		};
+
+		for (const q of ['%', '_']) {
+			const res = await searchGet(
+				makeEvent({
+					url: `https://studio.example.test/api/v1/search?q=${encodeURIComponent(q)}`,
+					actor: secActor
+				}) as never
+			);
+			expect(res.status).toBe(200);
+			const payload = (await res.json()) as Record<string, unknown>;
+			for (const val of Object.values(payload)) {
+				if (Array.isArray(val)) {
+					expect(val).toHaveLength(0);
+				}
+			}
+		}
+	});
+
+	it('ignores expired idempotency records and prunes expired transient rows', async () => {
+		const { eq } = await import('drizzle-orm');
+		const { findIdempotencyRecord } = await import('../../src/lib/server/audit/audit');
+		const { pruneExpiredEphemeralData } = await import('../../src/lib/server/audit/rate-limit');
+		const { idempotencyKeys, oauthStates, rateLimitBuckets } =
+			await import('../../src/lib/server/db/schema');
+
+		const pastIso = new Date(Date.now() - 120_000).toISOString();
+		const futureIso = new Date(Date.now() + 600_000).toISOString();
+		const nowSec = Math.floor(Date.now() / 1000);
+
+		await db.insert(idempotencyKeys).values([
+			{
+				userId: ownerId,
+				routeKey: '/api/v1/test',
+				idempotencyKey: 'expired-idem-key-test',
+				requestHash: 'hash-old',
+				responseStatus: 200,
+				responseBodyJson: '{"ok":true}',
+				expiresAt: pastIso
+			},
+			{
+				userId: ownerId,
+				routeKey: '/api/v1/test',
+				idempotencyKey: 'active-idem-key-test',
+				requestHash: 'hash-new',
+				responseStatus: 200,
+				responseBodyJson: '{"ok":true}',
+				expiresAt: futureIso
+			}
+		]);
+
+		await db.insert(oauthStates).values({
+			state: 'expired-oauth-state-test',
+			codeVerifier: 'verifier-test',
+			nonce: 'nonce-test',
+			provider: 'oidc',
+			redirectTo: '/today',
+			expiresAt: pastIso
+		});
+
+		await db.insert(rateLimitBuckets).values([
+			{
+				key: 'expired-rl-bucket-test',
+				count: 1,
+				resetAt: nowSec - 7200
+			},
+			{
+				key: 'active-rl-bucket-test',
+				count: 1,
+				resetAt: nowSec + 600
+			}
+		]);
+
+		expect(
+			await findIdempotencyRecord(db, ownerId, '/api/v1/test', 'expired-idem-key-test')
+		).toBeNull();
+		expect(
+			await findIdempotencyRecord(db, ownerId, '/api/v1/test', 'active-idem-key-test')
+		).not.toBeNull();
+
+		await pruneExpiredEphemeralData(db);
+
+		expect(
+			await db
+				.select()
+				.from(idempotencyKeys)
+				.where(eq(idempotencyKeys.idempotencyKey, 'expired-idem-key-test'))
+		).toHaveLength(0);
+		expect(
+			await db
+				.select()
+				.from(idempotencyKeys)
+				.where(eq(idempotencyKeys.idempotencyKey, 'active-idem-key-test'))
+		).toHaveLength(1);
+		expect(
+			await db.select().from(oauthStates).where(eq(oauthStates.state, 'expired-oauth-state-test'))
+		).toHaveLength(0);
+		expect(
+			await db
+				.select()
+				.from(rateLimitBuckets)
+				.where(eq(rateLimitBuckets.key, 'expired-rl-bucket-test'))
+		).toHaveLength(0);
+		expect(
+			await db
+				.select()
+				.from(rateLimitBuckets)
+				.where(eq(rateLimitBuckets.key, 'active-rl-bucket-test'))
+		).toHaveLength(1);
+	});
+});

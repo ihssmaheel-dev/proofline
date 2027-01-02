@@ -162,6 +162,7 @@ export const userPreferences = sqliteTable('user_preferences', {
 	followUpDays: integer('follow_up_days').notNull().default(5),
 	secondFollowUpDays: integer('second_follow_up_days').notNull().default(10),
 	dailyActionMinutes: integer('daily_action_minutes').notNull().default(45),
+	offerTargetDate: text('offer_target_date'),
 	priorityRegionsJson: text('priority_regions_json')
 		.notNull()
 		.default('["AE","SG","EU","JP","SA","IN"]'),

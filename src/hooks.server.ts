@@ -11,7 +11,9 @@ import {
 	OWNER_NAME
 } from '$app/env/private';
 import { logStructured } from '#lib/server/audit/logger';
+import { pruneExpiredEphemeralData } from '#lib/server/audit/rate-limit';
 import { resolveBearerCredentialActor, verifyMcpOAuthToken } from '#lib/server/auth/credentials';
+import { isSecureRequest } from '#lib/server/auth/crypto';
 import { ensureOwnerUser } from '#lib/server/auth/owner';
 import { resolveSessionActor, SESSION_COOKIE_NAME } from '#lib/server/auth/session';
 import { db } from '#lib/server/db';
@@ -25,21 +27,32 @@ const CSP_DIRECTIVES = [
 	"connect-src 'self'",
 	"manifest-src 'self'",
 	"worker-src 'self'",
+	"object-src 'none'",
 	"frame-ancestors 'none'",
 	"base-uri 'self'",
 	"form-action 'self'"
 ].join('; ');
 
-function applySecurityHeaders(response: Response, requestId: string, url: URL): Response {
+function applySecurityHeaders(
+	response: Response,
+	requestId: string,
+	event: { url: URL; request: Request }
+): Response {
 	const headers = new Headers(response.headers);
+	const pathname = event.url.pathname;
 	headers.set('x-request-id', requestId);
 	headers.set('x-content-type-options', 'nosniff');
 	headers.set('x-frame-options', 'DENY');
 	headers.set('referrer-policy', 'strict-origin-when-cross-origin');
 	headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
 	headers.set('content-security-policy', CSP_DIRECTIVES);
-	if (url.protocol === 'https:') {
+	if (isSecureRequest(event.url, event.request)) {
 		headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
+	}
+	const isPublicCacheable =
+		pathname === '/api/v1/openapi.json' || pathname.startsWith('/.well-known/');
+	if (!isPublicCacheable && !headers.has('cache-control')) {
+		headers.set('cache-control', 'private, no-store');
 	}
 	return new Response(response.body, {
 		status: response.status,
@@ -59,6 +72,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// Ensure single-owner row exists on initial boot (skip health & well-known probes)
 	if (pathname !== '/api/v1/health' && !pathname.startsWith('/.well-known/')) {
 		await ensureOwnerUser(db, { email: OWNER_EMAIL, name: OWNER_NAME });
+		void pruneExpiredEphemeralData(db);
 	}
 
 	const authHeader = event.request.headers.get('authorization');
@@ -103,8 +117,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 		const origin = event.request.headers.get('origin');
 		const secFetchSite = event.request.headers.get('sec-fetch-site');
 		const crossOrigin = Boolean(origin && origin !== event.url.origin);
-		const crossSiteFetch = !origin && secFetchSite === 'cross-site';
-		if (crossOrigin || crossSiteFetch) {
+		const nonSameOriginFetch = Boolean(
+			!origin && secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none'
+		);
+		if (crossOrigin || nonSameOriginFetch) {
 			logStructured('warn', 'csrf_origin_mismatch', {
 				requestId,
 				pathname,
@@ -117,14 +133,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 					headers: { 'content-type': 'application/json' }
 				}),
 				requestId,
-				event.url
+				event
 			);
 		}
 	}
 
 	// Restrict dev styleguide route strictly to development mode
 	if (pathname.startsWith('/dev/styleguide') && !dev) {
-		return applySecurityHeaders(new Response('Not Found', { status: 404 }), requestId, event.url);
+		return applySecurityHeaders(new Response('Not Found', { status: 404 }), requestId, event);
 	}
 
 	const response = await resolve(event);
@@ -139,7 +155,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		actorType: event.locals.actor?.actorType ?? 'anonymous'
 	});
 
-	return applySecurityHeaders(response, requestId, event.url);
+	return applySecurityHeaders(response, requestId, event);
 };
 
 export const handleError: HandleServerError = ({ error, event }) => {

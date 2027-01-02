@@ -3,23 +3,34 @@ import { and, eq } from 'drizzle-orm';
 import { listAuditEntries, writeAuditLog } from '#lib/server/audit/audit';
 import { db } from '#lib/server/db';
 import { careerEvidence } from '#lib/server/db/schema';
-import { getInsightsDashboard } from '#lib/server/domain/insights';
+import { getInsightsDashboard, type InsightsRange } from '#lib/server/domain/insights';
 import { getPracticeSummary } from '#lib/server/domain/preparation';
 import { optStrField, strField } from '#lib/utils/form';
 import { careerEvidenceCreateSchema } from '#lib/validation';
 import type { Actions, PageServerLoad } from './$types';
 
+const VALID_RANGES = new Set<InsightsRange>(['30d', '60d', '90d', 'all']);
+
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const actor = locals.actor!;
 	const rawEntity = url.searchParams.get('entityType') ?? 'all';
 	const entityFilter = rawEntity && rawEntity !== 'all' ? rawEntity : undefined;
+	const rawRange = (url.searchParams.get('range') ?? '30d') as InsightsRange;
+	const range: InsightsRange = VALID_RANGES.has(rawRange) ? rawRange : '30d';
+
 	const [dashboard, practiceSummary, auditEntries] = await Promise.all([
-		getInsightsDashboard(db, actor.userId),
-		getPracticeSummary(db, actor.userId, '30d'),
+		getInsightsDashboard(db, actor.userId, range),
+		getPracticeSummary(db, actor.userId, range),
 		listAuditEntries(db, actor.userId, { entityType: entityFilter, limit: 50 })
 	]);
 
-	return { dashboard, practiceSummary, auditEntries, entityFilter: entityFilter ?? 'all' };
+	return {
+		dashboard,
+		practiceSummary,
+		auditEntries,
+		entityFilter: entityFilter ?? 'all',
+		range
+	};
 };
 
 export const actions: Actions = {

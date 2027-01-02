@@ -4,6 +4,35 @@ import type { DbClient } from '../db/client';
 import { API_SCOPES, apiCredentials, users, type ApiScope } from '../db/schema';
 import { randomToken, sha256Hex } from './crypto';
 
+const LAST_USED_THROTTLE_MS = 5 * 60 * 1000;
+const remoteJwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+
+function getCachedRemoteJwks(jwksUrl: URL): ReturnType<typeof createRemoteJWKSet> {
+	const key = jwksUrl.toString();
+	let jwks = remoteJwksCache.get(key);
+	if (!jwks) {
+		if (remoteJwksCache.size >= 16) {
+			const oldest = remoteJwksCache.keys().next().value;
+			if (oldest) remoteJwksCache.delete(oldest);
+		}
+		jwks = createRemoteJWKSet(jwksUrl);
+		remoteJwksCache.set(key, jwks);
+	}
+	return jwks;
+}
+
+function parseScopesJson(raw: string): ApiScope[] {
+	try {
+		const parsed = JSON.parse(raw) as unknown;
+		if (!Array.isArray(parsed)) return [];
+		return parsed.filter(
+			(s): s is ApiScope => typeof s === 'string' && (API_SCOPES as readonly string[]).includes(s)
+		);
+	} catch {
+		return [];
+	}
+}
+
 export interface CreatedApiCredential {
 	id: string;
 	name: string;
@@ -72,7 +101,7 @@ export async function listApiCredentials(db: DbClient, userId: string) {
 
 	return rows.map((row) => ({
 		...row,
-		scopes: JSON.parse(row.scopesJson) as ApiScope[]
+		scopes: parseScopesJson(row.scopesJson)
 	}));
 }
 
@@ -111,7 +140,8 @@ export async function resolveBearerCredentialActor(
 			email: users.email,
 			name: users.name,
 			scopesJson: apiCredentials.scopesJson,
-			expiresAt: apiCredentials.expiresAt
+			expiresAt: apiCredentials.expiresAt,
+			lastUsedAt: apiCredentials.lastUsedAt
 		})
 		.from(apiCredentials)
 		.innerJoin(users, eq(apiCredentials.userId, users.id))
@@ -122,14 +152,15 @@ export async function resolveBearerCredentialActor(
 	if (!hit) return null;
 	if (hit.expiresAt && hit.expiresAt <= nowIso) return null;
 
-	await db
-		.update(apiCredentials)
-		.set({ lastUsedAt: nowIso })
-		.where(eq(apiCredentials.id, hit.credId));
+	// Throttle lastUsedAt writes to once every 5 minutes to avoid a DB write per API read
+	if (!hit.lastUsedAt || Date.now() - new Date(hit.lastUsedAt).getTime() > LAST_USED_THROTTLE_MS) {
+		await db
+			.update(apiCredentials)
+			.set({ lastUsedAt: nowIso })
+			.where(eq(apiCredentials.id, hit.credId));
+	}
 
-	const scopes = (JSON.parse(hit.scopesJson) as string[]).filter((s) =>
-		(API_SCOPES as readonly string[]).includes(s)
-	);
+	const scopes = parseScopesJson(hit.scopesJson);
 
 	return {
 		userId: hit.userId,
@@ -171,7 +202,7 @@ export async function verifyMcpOAuthToken(
 		if (jwksUrl.protocol !== 'https:' && !isLocalDev) {
 			return null;
 		}
-		jwks = createRemoteJWKSet(jwksUrl);
+		jwks = getCachedRemoteJwks(jwksUrl);
 	} else {
 		return null;
 	}

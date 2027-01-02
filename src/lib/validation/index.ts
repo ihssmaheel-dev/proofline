@@ -366,6 +366,7 @@ export const preferencesUpdateSchema = z.object({
 	followUpDays: z.number().int().min(1).max(30).default(5),
 	secondFollowUpDays: z.number().int().min(2).max(60).default(10),
 	dailyActionMinutes: z.number().int().min(15).max(240).default(45),
+	offerTargetDate: isoDateSchema.nullable().optional(),
 	theme: z.enum(['light', 'dark', 'system']).default('system'),
 	density: z.enum(['dense', 'comfortable']).default('comfortable'),
 	defaultResumeVersion: z.string().trim().min(1).max(120),

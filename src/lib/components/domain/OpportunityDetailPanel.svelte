@@ -441,9 +441,10 @@
 			</h3>
 			<a
 				href="/contacts?q={encodeURIComponent(company.name)}"
-				class="text-[12px] font-medium text-[var(--accent)] hover:underline"
+				class="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline"
 			>
-				Manage contacts →
+				<span>Manage contacts</span>
+				<ArrowRight class="size-3.5" aria-hidden="true" />
 			</a>
 		</div>
 		{#if verifiedContacts.length === 0}

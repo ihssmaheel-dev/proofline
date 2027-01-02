@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { json } from '@sveltejs/kit';
 import { db } from '#lib/server/db';
+import { checkRateLimit } from '#lib/server/audit/rate-limit';
 import { apiErrorResponse, readJsonBody, runWithIdempotency } from '#lib/server/api/http';
 import { DomainError } from '#lib/server/domain/errors';
 import {
@@ -37,6 +38,10 @@ export const POST: RequestHandler = async (event) => {
 	const { locals, request } = event;
 	try {
 		const actor = requireOwnerSession(locals);
+		const rate = await checkRateLimit(db, `ui:prep_import:${actor.userId}`, 30, 60);
+		if (!rate.allowed) {
+			throw new DomainError('RATE_LIMITED', 'Rate limit exceeded. Retry shortly.');
+		}
 		const contentType = request.headers.get('content-type') ?? '';
 
 		if (contentType.includes('multipart/form-data')) {
