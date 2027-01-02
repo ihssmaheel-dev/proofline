@@ -6,6 +6,7 @@ import {
 	auditLog,
 	companies,
 	contacts,
+	dailyPlans,
 	interviews,
 	jobs,
 	prepAttempts,
@@ -28,9 +29,22 @@ export interface TodayMilestone {
 	href: string;
 }
 
-export async function getTodayOverview(db: DbClient, userId: string) {
+export async function getTodayOverview(
+	db: DbClient,
+	userId: string,
+	preloaded?: {
+		prefs?: typeof userPreferences.$inferSelect;
+		planData?: {
+			plan: typeof dailyPlans.$inferSelect | null;
+			tasks: Array<typeof tasks.$inferSelect>;
+			planDate: string;
+		};
+	}
+) {
 	const [prefsRow, userRow] = await Promise.all([
-		db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1),
+		preloaded?.prefs
+			? Promise.resolve([preloaded.prefs])
+			: db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1),
 		db.select({ name: users.name }).from(users).where(eq(users.id, userId)).limit(1)
 	]);
 	const prefs = prefsRow[0];
@@ -40,12 +54,15 @@ export async function getTodayOverview(db: DbClient, userId: string) {
 	const dailyActionMinutes = prefs?.dailyActionMinutes ?? 45;
 	const offerTargetDate = prefs?.offerTargetDate ?? null;
 
-	const todayDate = formatDateInZone(new Date(), timezone);
+	const todayDate = preloaded?.planData?.planDate ?? formatDateInZone(new Date(), timezone);
 	const { weekStart, weekEnd } = getIsoWeekBounds(todayDate);
 	const nowIso = new Date().toISOString();
 
+	const planResult =
+		preloaded?.planData ?? (await getPersistedDailyPlan(db, userId, todayDate, timezone));
+	const { plan, tasks: planTasks } = planResult;
+
 	const [
-		{ plan, tasks: planTasks },
 		preparation,
 		allApps,
 		openTasks,
@@ -59,8 +76,7 @@ export async function getTodayOverview(db: DbClient, userId: string) {
 		recentAudits,
 		latestSync
 	] = await Promise.all([
-		getPersistedDailyPlan(db, userId, todayDate, timezone),
-		getPreparationToday(db, userId, todayDate, timezone),
+		getPreparationToday(db, userId, todayDate, timezone, { plan }),
 		db
 			.select({
 				id: applications.id,

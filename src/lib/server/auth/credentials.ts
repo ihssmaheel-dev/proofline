@@ -1,5 +1,6 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { createLocalJWKSet, createRemoteJWKSet, jwtVerify, type JSONWebKeySet } from 'jose';
+import { isTestJwksAllowed } from '../config/runtime';
 import type { DbClient } from '../db/client';
 import { API_SCOPES, apiCredentials, users, type ApiScope } from '../db/schema';
 import { randomToken, sha256Hex } from './crypto';
@@ -193,7 +194,7 @@ export async function verifyMcpOAuthToken(
 
 	let jwks: ReturnType<typeof createRemoteJWKSet> | ReturnType<typeof createLocalJWKSet>;
 
-	if (config.testJwksJson) {
+	if (config.testJwksJson && isTestJwksAllowed()) {
 		const parsed = JSON.parse(config.testJwksJson) as JSONWebKeySet;
 		jwks = createLocalJWKSet(parsed);
 	} else if (config.jwksUri) {

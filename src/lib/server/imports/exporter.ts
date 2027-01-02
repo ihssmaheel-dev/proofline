@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm';
+import { count, desc, eq } from 'drizzle-orm';
 import type { DbClient } from '../db/client';
 import {
 	agencyReferences,
@@ -123,6 +123,45 @@ export async function buildWorkspaceJsonBackup(db: DbClient, userId: string) {
 			prepAttempts: prepAttemptRows,
 			auditLog: auditRows
 		}
+	};
+}
+
+export async function countWorkspaceEntities(db: DbClient, userId: string) {
+	const [
+		compCount,
+		jobCount,
+		appCount,
+		interviewCount,
+		offerCount,
+		contactCount,
+		taskCount,
+		emailCount,
+		prepItemCount,
+		prepAttemptCount
+	] = await Promise.all([
+		db.select({ c: count() }).from(companies).where(eq(companies.userId, userId)),
+		db.select({ c: count() }).from(jobs).where(eq(jobs.userId, userId)),
+		db.select({ c: count() }).from(applications).where(eq(applications.userId, userId)),
+		db.select({ c: count() }).from(interviews).where(eq(interviews.userId, userId)),
+		db.select({ c: count() }).from(offers).where(eq(offers.userId, userId)),
+		db.select({ c: count() }).from(contacts).where(eq(contacts.userId, userId)),
+		db.select({ c: count() }).from(tasks).where(eq(tasks.userId, userId)),
+		db.select({ c: count() }).from(emailEvents).where(eq(emailEvents.userId, userId)),
+		db.select({ c: count() }).from(prepItems).where(eq(prepItems.userId, userId)),
+		db.select({ c: count() }).from(prepAttempts).where(eq(prepAttempts.userId, userId))
+	]);
+
+	return {
+		companies: Number(compCount[0]?.c ?? 0),
+		jobs: Number(jobCount[0]?.c ?? 0),
+		applications: Number(appCount[0]?.c ?? 0),
+		interviews: Number(interviewCount[0]?.c ?? 0),
+		offers: Number(offerCount[0]?.c ?? 0),
+		contacts: Number(contactCount[0]?.c ?? 0),
+		tasks: Number(taskCount[0]?.c ?? 0),
+		emailEvents: Number(emailCount[0]?.c ?? 0),
+		prepItems: Number(prepItemCount[0]?.c ?? 0),
+		prepAttempts: Number(prepAttemptCount[0]?.c ?? 0)
 	};
 }
 

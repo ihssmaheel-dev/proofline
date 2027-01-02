@@ -3,7 +3,9 @@ import { fail } from '@sveltejs/kit';
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { careerEvidence, prepAssignments } from '#lib/server/db/schema';
+import { formatDateInZone } from '#lib/server/domain/dates';
 import { DomainError } from '#lib/server/domain/errors';
+import { getUserPreferences } from '#lib/server/domain/insights';
 import {
 	createPrepCategory,
 	createPrepItem,
@@ -17,7 +19,6 @@ import {
 	togglePrepItemRead,
 	upsertPreparationAssignments
 } from '#lib/server/domain/preparation';
-import { getPersistedDailyPlan } from '#lib/server/domain/tasks';
 import { numField, optStrField, strField } from '#lib/utils/form';
 import {
 	prepAttemptCreateSchema,
@@ -59,28 +60,32 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		itemKey = row?.prepItemId ?? null;
 	}
 
-	const [categories, itemsPage, todayPrep, summary, selectedDetail, evidenceList] =
-		await Promise.all([
-			listPrepCategories(db, actor.userId),
-			listPreparationItems(db, actor.userId, {
-				category: category === 'all' ? undefined : category,
-				needsReview: needsReview ? true : undefined,
-				dayNumber: dayNumber ?? undefined,
-				includeArchived: archived,
-				q: q || undefined,
-				limit: 30,
-				cursor: cursor ?? undefined
-			}),
-			getPreparationToday(db, actor.userId),
-			getPracticeSummary(db, actor.userId, '30d'),
-			itemKey ? getPreparationItemDetail(db, actor.userId, itemKey) : Promise.resolve(null),
-			db
-				.select()
-				.from(careerEvidence)
-				.where(eq(careerEvidence.userId, actor.userId))
-				.orderBy(desc(careerEvidence.updatedAt))
-				.limit(20)
-		]);
+	const [prefs, categories] = await Promise.all([
+		getUserPreferences(db, actor.userId),
+		listPrepCategories(db, actor.userId)
+	]);
+	const todayDate = formatDateInZone(new Date(), prefs.timezone);
+
+	const [itemsPage, todayPrep, summary, selectedDetail, evidenceList] = await Promise.all([
+		listPreparationItems(db, actor.userId, {
+			category: category === 'all' ? undefined : category,
+			needsReview: needsReview ? true : undefined,
+			dayNumber: dayNumber ?? undefined,
+			includeArchived: archived,
+			q: q || undefined,
+			limit: 30,
+			cursor: cursor ?? undefined
+		}),
+		getPreparationToday(db, actor.userId, todayDate, prefs.timezone, { categories }),
+		getPracticeSummary(db, actor.userId, '30d', prefs.timezone, { categories }),
+		itemKey ? getPreparationItemDetail(db, actor.userId, itemKey) : Promise.resolve(null),
+		db
+			.select()
+			.from(careerEvidence)
+			.where(eq(careerEvidence.userId, actor.userId))
+			.orderBy(desc(careerEvidence.updatedAt))
+			.limit(20)
+	]);
 
 	const filteredItems = itemsPage.items.filter((item) => {
 		if (readFilter === 'unread') return !item.lastAttemptedAt;
@@ -350,7 +355,6 @@ export const actions: Actions = {
 
 		try {
 			const todayPrep = await getPreparationToday(db, actor.userId);
-			const persisted = await getPersistedDailyPlan(db, actor.userId, todayPrep.planDate);
 
 			const slotIds = todayPrep.slots
 				.filter((s) => s.slot !== category && s.assignment)
@@ -369,7 +373,7 @@ export const actions: Actions = {
 					date: todayPrep.planDate,
 					stableIds: slotIds,
 					operationId: `ui-assign-${todayPrep.planDate}-${stableId}-${crypto.randomUUID().slice(0, 6)}`,
-					expectedVersion: persisted.plan?.version
+					expectedVersion: todayPrep.dailyPlan?.version
 				}
 			);
 			return { assignedToday: true, message: `Queued ${stableId} in Today's Preparation.` };

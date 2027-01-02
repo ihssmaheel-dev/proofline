@@ -27,8 +27,8 @@ export async function requireApiAuth(
 	// keep DB-backed fixed-window limits on all writes and external bearer clients.
 	const limit =
 		!options.isWrite && actor.actorType === 'owner'
-			? checkMemoryRateLimit(bucketKey, 240, 60)
-			: await checkRateLimit(db, bucketKey, options.isWrite ? 90 : 240, 60);
+			? checkMemoryRateLimit(bucketKey, 120, 60)
+			: await checkRateLimit(db, bucketKey, options.isWrite ? 45 : 120, 60);
 	if (!limit.allowed) {
 		throw new DomainError('RATE_LIMITED', 'Rate limit exceeded. Retry shortly.');
 	}
@@ -38,12 +38,32 @@ export async function requireApiAuth(
 export async function readJsonBody(event: RequestEvent): Promise<unknown> {
 	const contentLength = Number(event.request.headers.get('content-length') ?? '0');
 	if (Number.isFinite(contentLength) && contentLength > MAX_JSON_BODY_BYTES) {
-		throw new DomainError('VALIDATION', 'JSON request body exceeds 512 KiB limit.');
+		throw new DomainError('PAYLOAD_TOO_LARGE', 'JSON request body exceeds 512 KiB limit.');
 	}
-	const rawText = await event.request.text();
-	if (Buffer.byteLength(rawText, 'utf8') > MAX_JSON_BODY_BYTES) {
-		throw new DomainError('VALIDATION', 'JSON request body exceeds 512 KiB limit.');
+
+	let rawText = '';
+	if (event.request.body) {
+		const reader = event.request.body.getReader();
+		const decoder = new TextDecoder('utf-8');
+		let totalBytes = 0;
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			totalBytes += value.byteLength;
+			if (totalBytes > MAX_JSON_BODY_BYTES) {
+				await reader.cancel('Body exceeded 512 KiB limit').catch(() => undefined);
+				throw new DomainError('PAYLOAD_TOO_LARGE', 'JSON request body exceeds 512 KiB limit.');
+			}
+			rawText += decoder.decode(value, { stream: true });
+		}
+		rawText += decoder.decode();
+	} else {
+		rawText = await event.request.text();
+		if (Buffer.byteLength(rawText, 'utf8') > MAX_JSON_BODY_BYTES) {
+			throw new DomainError('PAYLOAD_TOO_LARGE', 'JSON request body exceeds 512 KiB limit.');
+		}
 	}
+
 	if (!rawText.trim()) return {};
 	try {
 		return JSON.parse(rawText) as unknown;

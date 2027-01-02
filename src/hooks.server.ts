@@ -1,26 +1,35 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { dev } from '$app/env';
 import {
+	ALLOW_LOCAL_LOGIN,
+	APP_BASE_URL,
+	DATABASE_URL,
 	MCP_OAUTH_ISSUER,
 	MCP_OAUTH_JWKS_URI,
 	MCP_RESOURCE_URL,
 	MCP_TEST_JWKS_JSON,
 	OAUTH_ALLOWED_EMAIL,
 	OAUTH_ALLOWED_SUBJECT,
+	OAUTH_CLIENT_ID,
+	OAUTH_CLIENT_SECRET,
+	OAUTH_PROVIDER,
 	OWNER_EMAIL,
-	OWNER_NAME
+	OWNER_NAME,
+	OWNER_PASSCODE,
+	OWNER_PASSCODE_HASH
 } from '$app/env/private';
 import { logStructured } from '#lib/server/audit/logger';
-import { pruneExpiredEphemeralData } from '#lib/server/audit/rate-limit';
+import { checkMemoryRateLimit, pruneExpiredEphemeralData } from '#lib/server/audit/rate-limit';
 import { resolveBearerCredentialActor, verifyMcpOAuthToken } from '#lib/server/auth/credentials';
 import { isSecureRequest } from '#lib/server/auth/crypto';
 import { ensureOwnerUser } from '#lib/server/auth/owner';
 import { resolveSessionActor, SESSION_COOKIE_NAME } from '#lib/server/auth/session';
+import { assertProductionRuntimeEnv } from '#lib/server/config/runtime';
 import { db } from '#lib/server/db';
 
-const CSP_DIRECTIVES = [
+const FALLBACK_CSP_DIRECTIVES = [
 	"default-src 'self'",
-	"script-src 'self' 'unsafe-inline'",
+	"script-src 'self'",
 	"style-src 'self' 'unsafe-inline'",
 	"font-src 'self' data:",
 	"img-src 'self' data: https:",
@@ -45,7 +54,9 @@ function applySecurityHeaders(
 	headers.set('x-frame-options', 'DENY');
 	headers.set('referrer-policy', 'strict-origin-when-cross-origin');
 	headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
-	headers.set('content-security-policy', CSP_DIRECTIVES);
+	if (!headers.has('content-security-policy')) {
+		headers.set('content-security-policy', FALLBACK_CSP_DIRECTIVES);
+	}
 	if (isSecureRequest(event.url, event.request)) {
 		headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
 	}
@@ -62,6 +73,23 @@ function applySecurityHeaders(
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
+	assertProductionRuntimeEnv({
+		isDev: dev,
+		isVitest: process.env.VITEST === 'true',
+		nodeEnv: process.env.NODE_ENV,
+		vercel: process.env.VERCEL,
+		vercelEnv: process.env.VERCEL_ENV,
+		databaseUrl: DATABASE_URL,
+		appBaseUrl: APP_BASE_URL,
+		ownerEmail: OWNER_EMAIL,
+		allowLocalLogin: ALLOW_LOCAL_LOGIN,
+		ownerPasscode: OWNER_PASSCODE,
+		ownerPasscodeHash: OWNER_PASSCODE_HASH,
+		oauthProvider: OAUTH_PROVIDER,
+		oauthClientId: OAUTH_CLIENT_ID,
+		oauthClientSecret: OAUTH_CLIENT_SECRET
+	});
+
 	const requestId = event.request.headers.get('x-request-id')?.slice(0, 64) || crypto.randomUUID();
 	event.locals.requestId = requestId;
 	event.locals.actor = null;
@@ -69,17 +97,45 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const startMs = Date.now();
 	const pathname = event.url.pathname;
 
-	// Ensure single-owner row exists on initial boot (skip health & well-known probes)
-	if (pathname !== '/api/v1/health' && !pathname.startsWith('/.well-known/')) {
-		await ensureOwnerUser(db, { email: OWNER_EMAIL, name: OWNER_NAME });
-		void pruneExpiredEphemeralData(db);
+	// Restrict dev styleguide route strictly to development mode before auth/DB work
+	if (pathname.startsWith('/dev/styleguide') && !dev) {
+		return applySecurityHeaders(new Response('Not Found', { status: 404 }), requestId, event);
 	}
 
 	const authHeader = event.request.headers.get('authorization');
 	const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+	const sessionToken = event.cookies.get(SESSION_COOKIE_NAME);
+
+	// Rate-limit anonymous traffic in-memory before hitting Turso on bot probes
+	if (
+		!bearerToken &&
+		!sessionToken &&
+		pathname !== '/api/v1/health' &&
+		!pathname.startsWith('/.well-known/') &&
+		!pathname.startsWith('/_app/')
+	) {
+		let clientIp: string;
+		try {
+			clientIp = event.getClientAddress() || 'unknown';
+		} catch {
+			clientIp = 'unknown';
+		}
+		const anonLimit = checkMemoryRateLimit(`anon:ip:${clientIp}`, 120, 60);
+		if (!anonLimit.allowed) {
+			return applySecurityHeaders(
+				new Response(JSON.stringify({ error: 'Rate limit exceeded', requestId }), {
+					status: 429,
+					headers: { 'content-type': 'application/json' }
+				}),
+				requestId,
+				event
+			);
+		}
+	}
 
 	if (pathname === '/mcp') {
 		if (bearerToken) {
+			await ensureOwnerUser(db, { email: OWNER_EMAIL, name: OWNER_NAME });
 			try {
 				const resourceUrl = MCP_RESOURCE_URL ?? `${event.url.origin}/mcp`;
 				event.locals.actor = await verifyMcpOAuthToken(db, bearerToken, {
@@ -101,13 +157,16 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (bearerToken) {
 			event.locals.actor = await resolveBearerCredentialActor(db, bearerToken);
 		}
-		if (!event.locals.actor) {
-			const sessionToken = event.cookies.get(SESSION_COOKIE_NAME);
+		if (!event.locals.actor && sessionToken) {
 			event.locals.actor = await resolveSessionActor(db, sessionToken);
 		}
-	} else {
-		const sessionToken = event.cookies.get(SESSION_COOKIE_NAME);
+	} else if (sessionToken) {
 		event.locals.actor = await resolveSessionActor(db, sessionToken);
+	}
+
+	if (event.locals.actor) {
+		await ensureOwnerUser(db, { email: OWNER_EMAIL, name: OWNER_NAME });
+		void pruneExpiredEphemeralData(db);
 	}
 
 	// CSRF Origin & Fetch-Metadata protection for non-bearer state-changing browser requests
@@ -136,11 +195,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 				event
 			);
 		}
-	}
-
-	// Restrict dev styleguide route strictly to development mode
-	if (pathname.startsWith('/dev/styleguide') && !dev) {
-		return applySecurityHeaders(new Response('Not Found', { status: 404 }), requestId, event);
 	}
 
 	const response = await resolve(event);

@@ -30,6 +30,7 @@
 		type ChartThemeTokens
 	} from '#lib/components/viz';
 	import { cn } from '#lib/utils/cn';
+	import { safeExternalHref } from '#lib/utils/url';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -721,9 +722,9 @@
 					</td>
 					<td class="text-right">
 						<div class="inline-flex items-center justify-end gap-2">
-							{#if item.url}
+							{#if safeExternalHref(item.url)}
 								<a
-									href={item.url}
+									href={safeExternalHref(item.url) ?? undefined}
 									target="_blank"
 									rel="noopener noreferrer"
 									class="inline-flex h-7 items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--bg-raised)] px-2 text-[11.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"

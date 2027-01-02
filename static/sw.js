@@ -1,6 +1,7 @@
 const CACHE_NAME = 'proofline-shell-v1';
 const STATIC_ASSETS = [
 	'/offline.html',
+	'/theme-init.js',
 	'/manifest.webmanifest',
 	'/icons/icon.svg',
 	'/icons/icon-192.png',

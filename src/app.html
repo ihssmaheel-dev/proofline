@@ -16,18 +16,7 @@
 		<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 		<title>Proofline</title>
-		<script>
-			(() => {
-				try {
-					const stored = localStorage.getItem('proofline-theme');
-					const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-					const useDark = stored === 'dark' || (stored !== 'light' && prefersDark);
-					document.documentElement.classList.toggle('dark', useDark);
-				} catch {
-					// Ignore storage restrictions
-				}
-			})();
-		</script>
+		<script src="/theme-init.js"></script>
 		%sveltekit.head%
 	</head>
 	<body>

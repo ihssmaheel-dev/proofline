@@ -618,6 +618,20 @@ export async function previewPreparationImport(
 	};
 }
 
+export interface PrepImportCommitResult {
+	alreadyCommitted: boolean;
+	importRunId?: string;
+	previewId: string;
+	sourceName?: string;
+	backupExportId?: string;
+	totalItems?: number;
+	createdCount?: number;
+	updatedCount?: number;
+	unchangedCount?: number;
+	changedStableIds?: string[];
+	committedAt: string | null;
+}
+
 export async function commitPreparationImport(
 	db: DbClient,
 	actor: { userId: string; actorType: ActorType; actorId: string; requestId: string },
@@ -627,7 +641,7 @@ export async function commitPreparationImport(
 		backupConfirmed?: boolean;
 		operationId?: string;
 	}
-) {
+): Promise<PrepImportCommitResult> {
 	if (input.backupConfirmed === false) {
 		throw new DomainError('VALIDATION', 'Backup readiness confirmation is required before commit.');
 	}
@@ -650,7 +664,7 @@ export async function commitPreparationImport(
 					'operationId reused with a different preparation import commit.'
 				);
 			}
-			return JSON.parse(existingOp.responseBodyJson) as Record<string, unknown>;
+			return JSON.parse(existingOp.responseBodyJson) as PrepImportCommitResult;
 		}
 	}
 
@@ -687,29 +701,9 @@ export async function commitPreparationImport(
 		throw new DomainError('CONFLICT', 'Preparation import preview has expired; run preview again.');
 	}
 
-	// Claim preview commit atomically before applying item writes
 	const nowIso = new Date().toISOString();
-	const claimed = await db
-		.update(previewBatches)
-		.set({ committedAt: nowIso })
-		.where(
-			and(
-				eq(previewBatches.id, preview.id),
-				eq(previewBatches.userId, actor.userId),
-				sql`${previewBatches.committedAt} IS NULL`
-			)
-		)
-		.returning({ id: previewBatches.id });
 
-	if (!claimed[0]) {
-		return {
-			alreadyCommitted: true,
-			previewId: preview.id,
-			committedAt: nowIso
-		};
-	}
-
-	// Compute deterministic pre-commit workspace snapshot digest for audit provenance
+	// Compute deterministic pre-commit workspace snapshot digest outside the write lock
 	const preCommitBackup = await buildWorkspaceJsonBackup(db, actor.userId);
 	const backupExportId = crypto
 		.createHash('sha256')
@@ -722,165 +716,194 @@ export async function commitPreparationImport(
 		normalized: NormalizedPrepItem[];
 	};
 
-	const existing = await db.select().from(prepItems).where(eq(prepItems.userId, actor.userId));
-	const existingByStable = new Map(existing.map((row) => [row.stableId, row]));
+	const txResult: PrepImportCommitResult = await db.transaction(
+		async (txRaw): Promise<PrepImportCommitResult> => {
+			const tx = txRaw as unknown as DbClient;
 
-	let createdCount = 0;
-	let updatedCount = 0;
-	let unchangedCount = 0;
-	const changedStableIds: string[] = [];
+			// Claim preview commit atomically inside the same transaction as all item mutations
+			const claimed = await tx
+				.update(previewBatches)
+				.set({ committedAt: nowIso })
+				.where(
+					and(
+						eq(previewBatches.id, preview.id),
+						eq(previewBatches.userId, actor.userId),
+						sql`${previewBatches.committedAt} IS NULL`
+					)
+				)
+				.returning({ id: previewBatches.id });
 
-	for (const item of payload.normalized) {
-		const hit = existingByStable.get(item.stableId);
-		if (!hit) {
-			const itemId = crypto.randomUUID();
-			await db
-				.insert(prepItems)
-				.values({
-					id: itemId,
+			if (!claimed[0]) {
+				return {
+					alreadyCommitted: true,
+					previewId: preview.id,
+					committedAt: nowIso
+				};
+			}
+
+			const existing = await tx.select().from(prepItems).where(eq(prepItems.userId, actor.userId));
+			const existingByStable = new Map(existing.map((row) => [row.stableId, row]));
+
+			let createdCount = 0;
+			let updatedCount = 0;
+			let unchangedCount = 0;
+			const changedStableIds: string[] = [];
+
+			for (const item of payload.normalized) {
+				const hit = existingByStable.get(item.stableId);
+				if (!hit) {
+					const itemId = crypto.randomUUID();
+					await tx
+						.insert(prepItems)
+						.values({
+							id: itemId,
+							userId: actor.userId,
+							stableId: item.stableId,
+							dayNumber: item.dayNumber,
+							theme: item.theme,
+							category: item.category,
+							title: item.title,
+							prompt: item.prompt,
+							suggestedAnswer: item.suggestedAnswer,
+							followUp: item.followUp,
+							examplesText: item.examplesText,
+							ruleText: item.ruleText,
+							completionGuidance: item.completionGuidance,
+							language: item.language,
+							estimatedMinutes: item.estimatedMinutes,
+							contentVersion: 1,
+							contentHash: item.contentHash,
+							createdAt: nowIso,
+							updatedAt: nowIso
+						})
+						.onConflictDoNothing();
+
+					await tx
+						.insert(prepItemVersions)
+						.values({
+							id: crypto.randomUUID(),
+							userId: actor.userId,
+							prepItemId: itemId,
+							versionNumber: 1,
+							contentHash: item.contentHash,
+							snapshotJson: JSON.stringify(item),
+							createdAt: nowIso
+						})
+						.onConflictDoNothing();
+
+					createdCount += 1;
+				} else if (hit.contentHash !== item.contentHash) {
+					const nextContentVersion = hit.contentVersion + 1;
+					// Preserve attempt history, needsReview, reviewDueDate, lastConfidence, lastResult, evidenceId, archive state
+					await tx
+						.update(prepItems)
+						.set({
+							dayNumber: item.dayNumber,
+							theme: item.theme,
+							category: item.category,
+							title: item.title,
+							prompt: item.prompt,
+							suggestedAnswer: item.suggestedAnswer,
+							followUp: item.followUp,
+							examplesText: item.examplesText,
+							ruleText: item.ruleText,
+							completionGuidance: item.completionGuidance,
+							language: item.language,
+							estimatedMinutes: item.estimatedMinutes,
+							contentVersion: nextContentVersion,
+							contentHash: item.contentHash,
+							version: hit.version + 1,
+							updatedAt: nowIso
+						})
+						.where(and(eq(prepItems.id, hit.id), eq(prepItems.userId, actor.userId)));
+
+					await tx
+						.insert(prepItemVersions)
+						.values({
+							id: crypto.randomUUID(),
+							userId: actor.userId,
+							prepItemId: hit.id,
+							versionNumber: nextContentVersion,
+							contentHash: item.contentHash,
+							snapshotJson: JSON.stringify(item),
+							createdAt: nowIso
+						})
+						.onConflictDoNothing();
+
+					updatedCount += 1;
+					changedStableIds.push(item.stableId);
+				} else {
+					unchangedCount += 1;
+				}
+			}
+
+			const importRunId = crypto.randomUUID();
+			const report = {
+				alreadyCommitted: false,
+				importRunId,
+				previewId: preview.id,
+				sourceName: payload.sourceName,
+				backupExportId,
+				totalItems: payload.normalized.length,
+				createdCount,
+				updatedCount,
+				unchangedCount,
+				changedStableIds,
+				committedAt: nowIso
+			};
+
+			await tx.insert(importRuns).values({
+				id: importRunId,
+				userId: actor.userId,
+				sourceName: payload.sourceName,
+				sourceFormat: 'json',
+				checksum: preview.checksum,
+				status: 'committed',
+				dryRunReportJson: preview.previewResultJson,
+				backupExportId,
+				totalRows: payload.normalized.length,
+				createdCount,
+				updatedCount,
+				unchangedCount,
+				conflictCount: updatedCount,
+				errorCount: 0,
+				committedAt: nowIso,
+				createdAt: nowIso
+			});
+
+			await writeAuditLog(tx, {
+				userId: actor.userId,
+				actorType: actor.actorType,
+				actorId: actor.actorId,
+				action: 'prep_import.commit',
+				entityType: 'import_run',
+				entityId: importRunId,
+				requestId: actor.requestId,
+				after: {
+					sourceName: payload.sourceName,
+					createdCount,
+					updatedCount,
+					unchangedCount,
+					changedStableIds
+				}
+			});
+
+			if (input.operationId && requestHash) {
+				await saveIdempotencyRecord(tx, {
 					userId: actor.userId,
-					stableId: item.stableId,
-					dayNumber: item.dayNumber,
-					theme: item.theme,
-					category: item.category,
-					title: item.title,
-					prompt: item.prompt,
-					suggestedAnswer: item.suggestedAnswer,
-					followUp: item.followUp,
-					examplesText: item.examplesText,
-					ruleText: item.ruleText,
-					completionGuidance: item.completionGuidance,
-					language: item.language,
-					estimatedMinutes: item.estimatedMinutes,
-					contentVersion: 1,
-					contentHash: item.contentHash,
-					createdAt: nowIso,
-					updatedAt: nowIso
-				})
-				.onConflictDoNothing();
+					routeKey: 'prep_import:commit',
+					idempotencyKey: input.operationId,
+					requestHash,
+					responseStatus: 200,
+					responseBody: report
+				});
+			}
 
-			await db
-				.insert(prepItemVersions)
-				.values({
-					id: crypto.randomUUID(),
-					userId: actor.userId,
-					prepItemId: itemId,
-					versionNumber: 1,
-					contentHash: item.contentHash,
-					snapshotJson: JSON.stringify(item),
-					createdAt: nowIso
-				})
-				.onConflictDoNothing();
-
-			createdCount += 1;
-		} else if (hit.contentHash !== item.contentHash) {
-			const nextContentVersion = hit.contentVersion + 1;
-			// Preserve attempt history, needsReview, reviewDueDate, lastConfidence, lastResult, evidenceId, archive state
-			await db
-				.update(prepItems)
-				.set({
-					dayNumber: item.dayNumber,
-					theme: item.theme,
-					category: item.category,
-					title: item.title,
-					prompt: item.prompt,
-					suggestedAnswer: item.suggestedAnswer,
-					followUp: item.followUp,
-					examplesText: item.examplesText,
-					ruleText: item.ruleText,
-					completionGuidance: item.completionGuidance,
-					language: item.language,
-					estimatedMinutes: item.estimatedMinutes,
-					contentVersion: nextContentVersion,
-					contentHash: item.contentHash,
-					version: hit.version + 1,
-					updatedAt: nowIso
-				})
-				.where(and(eq(prepItems.id, hit.id), eq(prepItems.userId, actor.userId)));
-
-			await db
-				.insert(prepItemVersions)
-				.values({
-					id: crypto.randomUUID(),
-					userId: actor.userId,
-					prepItemId: hit.id,
-					versionNumber: nextContentVersion,
-					contentHash: item.contentHash,
-					snapshotJson: JSON.stringify(item),
-					createdAt: nowIso
-				})
-				.onConflictDoNothing();
-
-			updatedCount += 1;
-			changedStableIds.push(item.stableId);
-		} else {
-			unchangedCount += 1;
+			return report;
 		}
-	}
+	);
 
-	const importRunId = crypto.randomUUID();
-	const report = {
-		alreadyCommitted: false,
-		importRunId,
-		previewId: preview.id,
-		sourceName: payload.sourceName,
-		backupExportId,
-		totalItems: payload.normalized.length,
-		createdCount,
-		updatedCount,
-		unchangedCount,
-		changedStableIds,
-		committedAt: nowIso
-	};
-
-	await db.insert(importRuns).values({
-		id: importRunId,
-		userId: actor.userId,
-		sourceName: payload.sourceName,
-		sourceFormat: 'json',
-		checksum: preview.checksum,
-		status: 'committed',
-		dryRunReportJson: preview.previewResultJson,
-		backupExportId,
-		totalRows: payload.normalized.length,
-		createdCount,
-		updatedCount,
-		unchangedCount,
-		conflictCount: updatedCount,
-		errorCount: 0,
-		committedAt: nowIso,
-		createdAt: nowIso
-	});
-
-	await writeAuditLog(db, {
-		userId: actor.userId,
-		actorType: actor.actorType,
-		actorId: actor.actorId,
-		action: 'prep_import.commit',
-		entityType: 'import_run',
-		entityId: importRunId,
-		requestId: actor.requestId,
-		after: {
-			sourceName: payload.sourceName,
-			createdCount,
-			updatedCount,
-			unchangedCount,
-			changedStableIds
-		}
-	});
-
-	if (input.operationId && requestHash) {
-		await saveIdempotencyRecord(db, {
-			userId: actor.userId,
-			routeKey: 'prep_import:commit',
-			idempotencyKey: input.operationId,
-			requestHash,
-			responseStatus: 200,
-			responseBody: report
-		});
-	}
-
-	return report;
+	return txResult;
 }
 
 interface PrepCursorPayload {
@@ -1073,13 +1096,20 @@ export async function getPreparationToday(
 	db: DbClient,
 	userId: string,
 	targetDate?: string,
-	knownTimezone?: string
+	knownTimezone?: string,
+	preloaded?: {
+		plan?: typeof dailyPlans.$inferSelect | null;
+		categories?: PrepCategoryInfo[];
+	}
 ) {
 	const timezone = knownTimezone ?? (await getUserPreferences(db, userId)).timezone;
 	const planDate = targetDate ?? formatDateInZone(new Date(), timezone);
+	const categories = preloaded?.categories ?? (await listPrepCategories(db, userId));
 
-	const [{ plan }, assignmentRows, dueReviews, summary7d, categories] = await Promise.all([
-		getPersistedDailyPlan(db, userId, planDate, timezone),
+	const [planResult, assignmentRows, summary7d] = await Promise.all([
+		preloaded?.plan !== undefined
+			? Promise.resolve({ plan: preloaded.plan })
+			: getPersistedDailyPlan(db, userId, planDate, timezone),
 		db
 			.select({
 				assignment: prepAssignments,
@@ -1091,22 +1121,10 @@ export async function getPreparationToday(
 			.innerJoin(tasks, eq(prepAssignments.taskId, tasks.id))
 			.where(and(eq(prepAssignments.userId, userId), eq(prepAssignments.planDate, planDate)))
 			.orderBy(asc(prepAssignments.slot)),
-		db
-			.select()
-			.from(prepItems)
-			.where(
-				and(
-					eq(prepItems.userId, userId),
-					eq(prepItems.isArchived, false),
-					eq(prepItems.needsReview, true),
-					sql`(${prepItems.reviewDueDate} IS NULL OR ${prepItems.reviewDueDate} <= ${planDate})`
-				)
-			)
-			.orderBy(asc(prepItems.reviewDueDate), asc(prepItems.dayNumber))
-			.limit(12),
-		getPracticeSummary(db, userId, '7d'),
-		listPrepCategories(db, userId)
+		getPracticeSummary(db, userId, '7d', timezone, { categories })
 	]);
+	const plan = planResult.plan;
+	const dueReviews = summary7d.dueReviewItems;
 
 	const labelForSlug = (slug: string) =>
 		categories.find((c) => c.slug === slug)?.label ?? SLOT_LABELS[slug as PrepCategory] ?? slug;
@@ -1388,7 +1406,11 @@ export async function getPracticeSummary(
 	db: DbClient,
 	userId: string,
 	range: '7d' | '30d' | '60d' | '90d' | 'all' = '30d',
-	knownTimezone?: string
+	knownTimezone?: string,
+	preloaded?: {
+		categories?: PrepCategoryInfo[];
+		items?: Array<typeof prepItems.$inferSelect>;
+	}
 ) {
 	const timezone = knownTimezone ?? (await getUserPreferences(db, userId)).timezone;
 	const today = formatDateInZone(new Date(), timezone);
@@ -1416,8 +1438,12 @@ export async function getPracticeSummary(
 	}
 
 	const [allItems, categories, attemptsInRange, attemptsRecentWindow] = await Promise.all([
-		db.select().from(prepItems).where(eq(prepItems.userId, userId)),
-		listPrepCategories(db, userId),
+		preloaded?.items !== undefined
+			? Promise.resolve(preloaded.items)
+			: db.select().from(prepItems).where(eq(prepItems.userId, userId)),
+		preloaded?.categories !== undefined
+			? Promise.resolve(preloaded.categories)
+			: listPrepCategories(db, userId),
 		db
 			.select({
 				attempt: prepAttempts,

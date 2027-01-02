@@ -1294,7 +1294,9 @@ export async function commitImportRun(
 		});
 	});
 
-	const postBackup = await buildWorkspaceJsonBackup(db, actor.userId);
+	const countsAfterCommit = await (
+		await import('./exporter')
+	).countWorkspaceEntities(db, actor.userId);
 	return {
 		alreadyCommitted: false,
 		importRunId,
@@ -1308,7 +1310,7 @@ export async function commitImportRun(
 		},
 		reconciliation: {
 			sourceTotalRows: stored.report.totals.totalRows,
-			dbCountsAfterCommit: postBackup.counts
+			dbCountsAfterCommit: countsAfterCommit
 		}
 	};
 }

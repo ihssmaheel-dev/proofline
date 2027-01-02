@@ -94,8 +94,12 @@ export function buildOpenApiDocument(baseUrl = 'https://proofline.example.invali
 			},
 			'/export': {
 				get: {
-					summary: 'Download full workspace JSON snapshot or formula-safe entity CSV',
-					responses: { '200': { description: 'JSON snapshot or CSV export attachment' } }
+					summary:
+						'Download full workspace JSON snapshot or formula-safe entity CSV (owner session only)',
+					responses: {
+						'200': { description: 'JSON snapshot or CSV export attachment' },
+						'403': { description: 'Forbidden for non-owner bearer tokens' }
+					}
 				}
 			},
 			'/jobs': {

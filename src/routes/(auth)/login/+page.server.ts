@@ -39,6 +39,12 @@ function getConfiguredOAuthProvider(): OAuthProviderKind | null {
 	return null;
 }
 
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+	oauth_invalid_params: 'OAuth callback was missing required authorization parameters.',
+	oauth_state_mismatch: 'OAuth browser session expired or mismatched. Try signing in again.',
+	oauth_failed: 'OAuth sign-in was rejected. Verify allowlist credentials and retry.'
+};
+
 export const load: PageServerLoad = ({ locals, url }) => {
 	const redirectTo = sanitizeRelativeRedirect(url.searchParams.get('next'));
 	if (locals.actor?.actorType === 'owner') {
@@ -47,12 +53,15 @@ export const load: PageServerLoad = ({ locals, url }) => {
 
 	const oauthProvider = getConfiguredOAuthProvider();
 	const localLoginEnabled = Boolean(ALLOW_LOCAL_LOGIN && (OWNER_PASSCODE_HASH || OWNER_PASSCODE));
+	const errorCode = url.searchParams.get('error');
 
 	return {
 		oauthProvider,
 		localLoginEnabled,
 		redirectTo,
-		oauthError: url.searchParams.get('error')
+		oauthError: errorCode
+			? (OAUTH_ERROR_MESSAGES[errorCode] ?? OAUTH_ERROR_MESSAGES.oauth_failed)
+			: null
 	};
 };
 
@@ -82,6 +91,17 @@ export const actions: Actions = {
 		}
 
 		if (!valid) {
+			const owner = await ensureOwnerUser(db, { email: OWNER_EMAIL, name: OWNER_NAME });
+			await writeAuditLog(db, {
+				userId: owner.id,
+				actorType: 'system',
+				actorId: 'auth_login',
+				action: 'auth.login_failed',
+				entityType: 'session',
+				entityId: 'failed_local_login',
+				requestId: locals.requestId,
+				after: { authMethod: 'local_passcode' }
+			});
 			return fail(401, { error: 'Invalid owner passcode.' });
 		}
 

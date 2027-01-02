@@ -21,6 +21,7 @@
 	} from '#lib/components/ui';
 	import { applicationTone, stageLabel } from '#lib/components/domain/status-meta';
 	import { computeOfferCashTotal } from '#lib/utils/offers';
+	import { safeExternalHref } from '#lib/utils/url';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -193,9 +194,9 @@
 			</div>
 
 			<div class="flex flex-wrap items-center gap-2">
-				{#if app.applicationUrl}
+				{#if safeExternalHref(app.applicationUrl)}
 					<a
-						href={app.applicationUrl}
+						href={safeExternalHref(app.applicationUrl) ?? undefined}
 						target="_blank"
 						rel="noopener noreferrer"
 						class="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-control)] bg-[var(--bg-raised)] px-3 text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] md:h-9 md:text-[12.5px]"
@@ -488,9 +489,9 @@
 										Original: {iv.originalDateTimeText}
 									</div>
 
-									{#if iv.meetingUrl}
+									{#if safeExternalHref(iv.meetingUrl)}
 										<a
-											href={iv.meetingUrl}
+											href={safeExternalHref(iv.meetingUrl) ?? undefined}
 											target="_blank"
 											rel="noopener noreferrer"
 											class="mt-1.5 inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline"

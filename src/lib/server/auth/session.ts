@@ -6,6 +6,7 @@ import { randomToken, sha256Hex } from './crypto';
 
 export const SESSION_COOKIE_NAME = 'cs_session';
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const SESSION_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function createOwnerSession(
 	db: DbClient,
@@ -86,8 +87,14 @@ export async function resolveSessionActor(
 	const hit = rows[0];
 	if (!hit) return null;
 
+	const idleAgeMs = Date.now() - new Date(hit.lastSeenAt).getTime();
+	if (Number.isFinite(idleAgeMs) && idleAgeMs > SESSION_IDLE_MS) {
+		await db.update(sessions).set({ revokedAt: nowIso }).where(eq(sessions.id, hit.sessionId));
+		return null;
+	}
+
 	// Throttle lastSeenAt updates to every 5 minutes to avoid unnecessary writes
-	if (Date.now() - new Date(hit.lastSeenAt).getTime() > 5 * 60 * 1000) {
+	if (idleAgeMs > 5 * 60 * 1000) {
 		await db.update(sessions).set({ lastSeenAt: nowIso }).where(eq(sessions.id, hit.sessionId));
 	}
 

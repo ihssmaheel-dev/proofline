@@ -35,10 +35,10 @@ export const GET: RequestHandler = async ({ url, cookies, request, locals, getCl
 	});
 
 	if (!code || !state || !provider || !OAUTH_CLIENT_ID || !OAUTH_CLIENT_SECRET) {
-		redirect(303, '/login?error=Invalid+OAuth+callback+parameters');
+		redirect(303, '/login?error=oauth_invalid_params');
 	}
 	if (!txState || !timingSafeEqualStrings(txState, state)) {
-		redirect(303, '/login?error=OAuth+browser+state+mismatch');
+		redirect(303, '/login?error=oauth_state_mismatch');
 	}
 
 	let redirectTo = '/today';
@@ -83,9 +83,8 @@ export const GET: RequestHandler = async ({ url, cookies, request, locals, getCl
 			after: { provider, issuer: result.issuer }
 		});
 		redirectTo = result.redirectTo;
-	} catch (err) {
-		const message = err instanceof Error ? err.message : 'OAuth login rejected';
-		redirect(303, `/login?error=${encodeURIComponent(message)}`);
+	} catch {
+		redirect(303, '/login?error=oauth_failed');
 	}
 
 	redirect(303, redirectTo);

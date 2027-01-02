@@ -601,8 +601,12 @@ export async function getPersistedDailyPlan(
  * due scheduled interviews -> 4 daily prep slots (when bank exists) -> recent due follow-ups ->
  * at most 1 high-fit Ready opportunity if budget permits -> single practice fallback only if no bank exists.
  */
-export async function ensureDeterministicDailyPlan(db: DbClient, userId: string) {
-	const existing = await getPersistedDailyPlan(db, userId);
+export async function ensureDeterministicDailyPlan(
+	db: DbClient,
+	userId: string,
+	options: { knownTimezone?: string; budgetMinutes?: number } = {}
+) {
+	const existing = await getPersistedDailyPlan(db, userId, undefined, options.knownTimezone);
 	const today = existing.planDate;
 
 	const { selectDailyPreparationCandidates, ensurePrepTaskForSlot, linkPrepAssignmentToPlan } =
@@ -610,7 +614,7 @@ export async function ensureDeterministicDailyPlan(db: DbClient, userId: string)
 
 	if (existing.plan) {
 		if (existing.plan.authoredBy !== 'system') {
-			return { plan: existing.plan, tasks: existing.tasks };
+			return { plan: existing.plan, tasks: existing.tasks, planDate: today };
 		}
 
 		const existingPrepAssignments = await db
@@ -620,7 +624,7 @@ export async function ensureDeterministicDailyPlan(db: DbClient, userId: string)
 			.limit(1);
 
 		if (existingPrepAssignments.length > 0) {
-			return { plan: existing.plan, tasks: existing.tasks };
+			return { plan: existing.plan, tasks: existing.tasks, planDate: today };
 		}
 
 		const prepCandidates = await selectDailyPreparationCandidates(db, userId, today);
@@ -671,18 +675,18 @@ export async function ensureDeterministicDailyPlan(db: DbClient, userId: string)
 						taskRecord: prepTaskRecords[idx]
 					});
 				}
-				const refreshed = await getPersistedDailyPlan(db, userId, today);
-				return { plan: refreshed.plan ?? updatedPlan, tasks: refreshed.tasks };
+				const refreshed = await getPersistedDailyPlan(db, userId, today, options.knownTimezone);
+				return { plan: refreshed.plan ?? updatedPlan, tasks: refreshed.tasks, planDate: today };
 			} catch (err) {
 				if (err instanceof DomainError && err.code === 'CONFLICT') {
-					const winner = await getPersistedDailyPlan(db, userId, today);
-					if (winner.plan) return { plan: winner.plan, tasks: winner.tasks };
+					const winner = await getPersistedDailyPlan(db, userId, today, options.knownTimezone);
+					if (winner.plan) return { plan: winner.plan, tasks: winner.tasks, planDate: today };
 				}
 				throw err;
 			}
 		}
 
-		return { plan: existing.plan, tasks: existing.tasks };
+		return { plan: existing.plan, tasks: existing.tasks, planDate: today };
 	}
 
 	const tomorrow = addDaysToIsoDate(today, 1);
@@ -697,7 +701,9 @@ export async function ensureDeterministicDailyPlan(db: DbClient, userId: string)
 
 	const [prefs, prepCandidates, upcomingInterviews, dueCareerTasks, topReadyRoles] =
 		await Promise.all([
-			db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1),
+			options.budgetMinutes !== undefined
+				? Promise.resolve([{ dailyActionMinutes: options.budgetMinutes }])
+				: db.select().from(userPreferences).where(eq(userPreferences.userId, userId)).limit(1),
 			selectDailyPreparationCandidates(db, userId, today),
 			db
 				.select()
@@ -869,12 +875,12 @@ export async function ensureDeterministicDailyPlan(db: DbClient, userId: string)
 				taskRecord: entry.task
 			});
 		}
-		return { plan, tasks: orderedTasks };
+		return { plan, tasks: orderedTasks, planDate: today };
 	} catch (err) {
 		if (err instanceof DomainError && err.code === 'CONFLICT') {
-			const winner = await getPersistedDailyPlan(db, userId, today);
+			const winner = await getPersistedDailyPlan(db, userId, today, options.knownTimezone);
 			if (winner.plan) {
-				return { plan: winner.plan, tasks: winner.tasks };
+				return { plan: winner.plan, tasks: winner.tasks, planDate: today };
 			}
 		}
 		throw err;

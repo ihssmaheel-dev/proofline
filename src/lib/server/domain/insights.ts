@@ -81,9 +81,10 @@ export type InsightsRange = '30d' | '60d' | '90d' | 'all';
 export async function getInsightsDashboard(
 	db: DbClient,
 	userId: string,
-	range: InsightsRange = '30d'
+	range: InsightsRange = '30d',
+	preloadedPrefs?: typeof userPreferences.$inferSelect
 ) {
-	const prefs = await getUserPreferences(db, userId);
+	const prefs = preloadedPrefs ?? (await getUserPreferences(db, userId));
 	const tz = prefs.timezone;
 	const today = formatDateInZone(new Date(), tz);
 	const nowIso = new Date().toISOString();

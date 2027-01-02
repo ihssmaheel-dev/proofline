@@ -29,6 +29,7 @@
 		type SelectOption
 	} from '#lib/components/ui';
 	import { applicationTone, stageLabel } from '#lib/components/domain/status-meta';
+	import { safeExternalHref } from '#lib/utils/url';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -902,9 +903,9 @@
 									<span>Manage</span>
 									<ChevronRight class="size-3.5 text-[var(--text-muted)]" />
 								</a>
-								{#if app.applicationUrl}
+								{#if safeExternalHref(app.applicationUrl)}
 									<a
-										href={app.applicationUrl}
+										href={safeExternalHref(app.applicationUrl) ?? undefined}
 										target="_blank"
 										rel="noopener noreferrer"
 										aria-label="Open external application portal for {app.companyNameSnapshot}"

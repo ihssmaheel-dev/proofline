@@ -1307,4 +1307,103 @@ describe('security, wildcard escaping, body caps, and quota cleanup', () => {
 				.where(eq(rateLimitBuckets.key, 'active-rl-bucket-test'))
 		).toHaveLength(1);
 	});
+
+	it('restricts GET /api/v1/export strictly to owner sessions and blocks bearer tokens with 403', async () => {
+		const { GET: exportGet } = await import('../../src/routes/api/v1/export/+server');
+		const bearerActor = {
+			userId: ownerId,
+			email: ownerEmail,
+			name: ownerName,
+			actorType: 'tris' as const,
+			actorId: 'cred-sec-export',
+			scopes: ['overview:read']
+		};
+
+		const blocked = await exportGet(
+			makeEvent({
+				url: 'https://studio.example.test/api/v1/export?format=json',
+				actor: bearerActor
+			}) as never
+		);
+		expect(blocked.status).toBe(403);
+
+		const ownerAllowed = await exportGet(
+			makeEvent({
+				url: 'https://studio.example.test/api/v1/export?format=json',
+				actor: {
+					userId: ownerId,
+					email: ownerEmail,
+					name: ownerName,
+					actorType: 'owner',
+					actorId: ownerId,
+					scopes: ['overview:read']
+				}
+			}) as never
+		);
+		expect(ownerAllowed.status).toBe(200);
+	});
+
+	it('aborts chunked streaming JSON bodies >512 KiB without Content-Length with HTTP 413', async () => {
+		const { readJsonBody, apiErrorResponse } = await import('../../src/lib/server/api/http');
+
+		const chunk = new TextEncoder().encode('x'.repeat(200 * 1024));
+		const stream = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new TextEncoder().encode('{"pad":"'));
+				controller.enqueue(chunk);
+				controller.enqueue(chunk);
+				controller.enqueue(chunk);
+				controller.enqueue(new TextEncoder().encode('"}'));
+				controller.close();
+			}
+		});
+
+		const req = new Request('https://studio.example.test/api/v1/jobs', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: stream,
+			duplex: 'half'
+		} as RequestInit & { duplex: 'half' });
+
+		let caught: unknown = null;
+		try {
+			await readJsonBody({
+				request: req,
+				locals: { requestId: 'req-stream-cap', actor: null }
+			} as never);
+		} catch (err) {
+			caught = err;
+		}
+		expect(caught).not.toBeNull();
+		const res = apiErrorResponse(caught, 'req-stream-cap');
+		expect(res.status).toBe(413);
+	});
+
+	it('keeps getTodayOverview read-only (zero writes) and within bounded SQL query count', async () => {
+		const { getTodayOverview } = await import('../../src/lib/server/domain/overview');
+		const rawClient = (db as unknown as { $client: { execute: (...args: unknown[]) => unknown } })
+			.$client;
+		const originalExecute = rawClient.execute.bind(rawClient);
+
+		const queries: string[] = [];
+		rawClient.execute = (...args: unknown[]) => {
+			const first = args[0] as string | { sql?: string };
+			const sqlText = typeof first === 'string' ? first : (first?.sql ?? '');
+			queries.push(sqlText.trim());
+			return originalExecute(...args);
+		};
+
+		try {
+			const overview = await getTodayOverview(db, ownerId);
+			expect(overview.todayDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		} finally {
+			rawClient.execute = originalExecute;
+		}
+
+		const writeQueries = queries.filter((q) =>
+			/^(insert|update|delete|replace|create|alter|drop)\b/i.test(q)
+		);
+		expect(writeQueries).toEqual([]);
+		expect(queries.length).toBeLessThanOrEqual(20);
+	});
 });

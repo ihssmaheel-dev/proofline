@@ -22,8 +22,8 @@ export const variables = defineEnvVars({
 		schema: optionalString
 	},
 	SESSION_SECRET: {
-		description: 'HMAC signing key for CSRF/state tokens and session hardening.',
-		schema: (value) => optionalString(value) ?? 'dev-only-insecure-session-secret-change-in-prod'
+		description: 'Optional legacy secret env; tokens and state are stored server-side via SHA-256.',
+		schema: optionalString
 	},
 	APP_BASE_URL: {
 		description: 'Canonical base URL for OAuth callbacks and RFC 9728 metadata.',

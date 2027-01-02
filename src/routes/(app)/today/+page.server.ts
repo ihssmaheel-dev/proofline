@@ -12,10 +12,15 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const actor = locals.actor!;
-	if (actor.actorType === 'owner') {
-		await ensureDeterministicDailyPlan(db, actor.userId);
-	}
-	const overview = await getTodayOverview(db, actor.userId);
+	const prefs = await getUserPreferences(db, actor.userId);
+	const planData =
+		actor.actorType === 'owner'
+			? await ensureDeterministicDailyPlan(db, actor.userId, {
+					knownTimezone: prefs.timezone,
+					budgetMinutes: prefs.dailyActionMinutes
+				})
+			: undefined;
+	const overview = await getTodayOverview(db, actor.userId, { prefs, planData });
 	return { overview };
 };
 

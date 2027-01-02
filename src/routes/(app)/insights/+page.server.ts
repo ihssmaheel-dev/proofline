@@ -3,7 +3,11 @@ import { and, eq } from 'drizzle-orm';
 import { listAuditEntries, writeAuditLog } from '#lib/server/audit/audit';
 import { db } from '#lib/server/db';
 import { careerEvidence } from '#lib/server/db/schema';
-import { getInsightsDashboard, type InsightsRange } from '#lib/server/domain/insights';
+import {
+	getInsightsDashboard,
+	getUserPreferences,
+	type InsightsRange
+} from '#lib/server/domain/insights';
 import { getPracticeSummary } from '#lib/server/domain/preparation';
 import { optStrField, strField } from '#lib/utils/form';
 import { careerEvidenceCreateSchema } from '#lib/validation';
@@ -18,9 +22,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const rawRange = (url.searchParams.get('range') ?? '30d') as InsightsRange;
 	const range: InsightsRange = VALID_RANGES.has(rawRange) ? rawRange : '30d';
 
+	const prefs = await getUserPreferences(db, actor.userId);
 	const [dashboard, practiceSummary, auditEntries] = await Promise.all([
-		getInsightsDashboard(db, actor.userId, range),
-		getPracticeSummary(db, actor.userId, range),
+		getInsightsDashboard(db, actor.userId, range, prefs),
+		getPracticeSummary(db, actor.userId, range, prefs.timezone),
 		listAuditEntries(db, actor.userId, { entityType: entityFilter, limit: 50 })
 	]);
 

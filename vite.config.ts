@@ -14,7 +14,24 @@ export default defineConfig({
 			},
 			adapter: adapter({
 				runtime: 'nodejs22.x'
-			})
+			}),
+			csp: {
+				mode: 'auto',
+				directives: {
+					'default-src': ['self'],
+					'script-src': ['self'],
+					'style-src': ['self', 'unsafe-inline'],
+					'font-src': ['self', 'data:'],
+					'img-src': ['self', 'data:', 'https:'],
+					'connect-src': ['self'],
+					'manifest-src': ['self'],
+					'worker-src': ['self'],
+					'object-src': ['none'],
+					'frame-ancestors': ['none'],
+					'base-uri': ['self'],
+					'form-action': ['self']
+				}
+			}
 		})
 	],
 	test: {

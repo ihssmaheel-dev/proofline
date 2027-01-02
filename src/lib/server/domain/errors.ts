@@ -3,6 +3,7 @@ export type DomainErrorCode =
 	| 'FORBIDDEN'
 	| 'NOT_FOUND'
 	| 'CONFLICT'
+	| 'PAYLOAD_TOO_LARGE'
 	| 'VALIDATION'
 	| 'RATE_LIMITED';
 
@@ -11,6 +12,7 @@ const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
 	FORBIDDEN: 403,
 	NOT_FOUND: 404,
 	CONFLICT: 409,
+	PAYLOAD_TOO_LARGE: 413,
 	VALIDATION: 422,
 	RATE_LIMITED: 429
 };

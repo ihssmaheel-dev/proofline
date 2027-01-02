@@ -256,4 +256,51 @@ describe('visualization helpers', () => {
 			)
 		).toBe(false);
 	});
+
+	it('rejects insecure or placeholder production environment configs while allowing localhost preview', async () => {
+		const { validateProductionRuntimeEnv } = await import('../../src/lib/server/config/runtime');
+
+		const badProdIssues = validateProductionRuntimeEnv({
+			isDev: false,
+			isVitest: false,
+			nodeEnv: 'production',
+			vercel: '1',
+			vercelEnv: 'production',
+			databaseUrl: 'file:local.db',
+			appBaseUrl: 'http://example.com',
+			ownerEmail: 'owner@example.invalid',
+			allowLocalLogin: true,
+			ownerPasscode: 'dev-passcode-change-me'
+		});
+		expect(badProdIssues.length).toBeGreaterThanOrEqual(5);
+
+		const goodProdIssues = validateProductionRuntimeEnv({
+			isDev: false,
+			isVitest: false,
+			nodeEnv: 'production',
+			vercel: '1',
+			vercelEnv: 'production',
+			databaseUrl: 'libsql://proofline-prod.turso.io',
+			appBaseUrl: 'https://proofline.example.com',
+			ownerEmail: 'mohamed@example.com',
+			allowLocalLogin: false,
+			oauthProvider: 'github',
+			oauthClientId: 'cid',
+			oauthClientSecret: 'csecret'
+		});
+		expect(goodProdIssues).toEqual([]);
+
+		// Localhost E2E preview runs cleanly when non-example credentials are set
+		const e2ePreviewIssues = validateProductionRuntimeEnv({
+			isDev: false,
+			isVitest: false,
+			nodeEnv: 'production',
+			databaseUrl: 'file:.e2e-test.db',
+			appBaseUrl: 'http://127.0.0.1:4173',
+			ownerEmail: 'alex.mercer@example.test',
+			allowLocalLogin: true,
+			ownerPasscode: 'proofline-e2e-passcode'
+		});
+		expect(e2ePreviewIssues).toEqual([]);
+	});
 });

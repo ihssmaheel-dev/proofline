@@ -220,6 +220,10 @@ export const actions: Actions = {
 		if (!rl.allowed) {
 			return fail(429, { error: 'Too many import preview requests. Please wait a minute.' });
 		}
+		const contentLength = Number(request.headers.get('content-length') ?? '0');
+		if (Number.isFinite(contentLength) && contentLength > MAX_IMPORT_BYTES + 1024 * 1024) {
+			return fail(413, { error: 'Import upload exceeds the 15 MiB maximum limit.' });
+		}
 		const fd = await request.formData();
 		const fileEntry = fd.get('file');
 		if (!(fileEntry instanceof File) || fileEntry.size === 0) {
